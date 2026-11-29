@@ -1,0 +1,587 @@
+{
+  "generated_at": "2026-11-28T17:11:04+00:00",
+  "sample_rate": 16000,
+  "input_peak": 0.9,
+  "min_confidence": 0.45,
+  "auto_prompt": true,
+  "prompt_max_per_command": 6,
+  "cases": 10,
+  "models": [
+    {
+      "model": "tiny",
+      "compute_type": "int8",
+      "beam_size": 1,
+      "load_s": 1.48,
+      "rss_loaded_mb": 120.1,
+      "rss_after_mb": 65.9,
+      "wer": 0.2716,
+      "wer_ar": 0.6061,
+      "wer_en": 0.0417,
+      "exact": "4/10",
+      "audio_s": 40.83,
+      "latency_s": 5.26,
+      "rtf": 0.1288,
+      "intent": {
+        "recorded_clips": 4,
+        "tts_negative_clips": 6,
+        "false_accepts": 0
+      },
+      "clips": [
+        {
+          "key": "ar_around_01",
+          "group": "recorded",
+          "language": "ar",
+          "audio_s": 3.27,
+          "latency_s": 0.517,
+          "rtf": 0.158,
+          "confidence": 0.469,
+          "status": "ok",
+          "reference": "قولي إيه الحاجات اللي حواليا دلوقتي.",
+          "text": "إليه اللي حواليا، دلوقتي",
+          "intent": {
+            "status": "ok",
+            "intent": "detect_objects",
+            "confidence": 0.825
+          }
+        },
+        {
+          "key": "ar_read_01",
+          "group": "recorded",
+          "language": "ar",
+          "audio_s": 4.2,
+          "latency_s": 0.568,
+          "rtf": 0.1352,
+          "confidence": 0.413,
+          "status": "uncertain",
+          "reference": "اقرا الورقة دي من فضلك، عايز أعرف المكتوب فيها.",
+          "text": "إقرام الورقة، أديني مفطمك، عيزارة في المكتوط فيه.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.653
+          }
+        },
+        {
+          "key": "en_around_01",
+          "group": "recorded",
+          "language": "en",
+          "audio_s": 4.83,
+          "latency_s": 0.474,
+          "rtf": 0.098,
+          "confidence": 0.685,
+          "status": "ok",
+          "reference": "Tell me what objects are around me right now.",
+          "text": "tell me what object or around me, right now,",
+          "intent": {
+            "status": "ok",
+            "intent": "detect_objects",
+            "confidence": 0.896
+          }
+        },
+        {
+          "key": "en_read_01",
+          "group": "recorded",
+          "language": "en",
+          "audio_s": 5.13,
+          "latency_s": 0.609,
+          "rtf": 0.1188,
+          "confidence": 0.623,
+          "status": "ok",
+          "reference": "Please read this page for me, I want to know what is written on it.",
+          "text": "Please read this, page, for me, i want to know what is written on it.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.525
+          }
+        },
+        {
+          "key": "tts_ar_onecore",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 4.95,
+          "latency_s": 0.683,
+          "rtf": 0.1379,
+          "confidence": 0.566,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعدة بتعيك، يهلي المحتاجةً",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.581
+          }
+        },
+        {
+          "key": "tts_en_onecore",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 3.64,
+          "latency_s": 0.471,
+          "rtf": 0.1295,
+          "confidence": 0.85,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "i am your assistant, what do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        },
+        {
+          "key": "tts_ar_edge",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 4.896,
+          "latency_s": 0.595,
+          "rtf": 0.1215,
+          "confidence": 0.627,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعدة بطعطة، إيه اللي محتاجةً.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_edge",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 3.864,
+          "latency_s": 0.406,
+          "rtf": 0.1051,
+          "confidence": 0.844,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "i am your assistant, what do you need",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        },
+        {
+          "key": "tts_ar_piper",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 3.854,
+          "latency_s": 0.494,
+          "rtf": 0.1282,
+          "confidence": 0.712,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بطارية، إيه اللي محتاجهه.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.724
+          }
+        },
+        {
+          "key": "tts_en_piper",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 2.194,
+          "latency_s": 0.442,
+          "rtf": 0.2012,
+          "confidence": 0.844,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "i am your assistant, what do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "model": "base",
+      "compute_type": "int8",
+      "beam_size": 1,
+      "load_s": 1.07,
+      "rss_loaded_mb": 123.6,
+      "rss_after_mb": 16.8,
+      "wer": 0.0988,
+      "wer_ar": 0.2121,
+      "wer_en": 0.0208,
+      "exact": "4/10",
+      "audio_s": 40.83,
+      "latency_s": 9.02,
+      "rtf": 0.221,
+      "intent": {
+        "recorded_clips": 4,
+        "tts_negative_clips": 6,
+        "false_accepts": 0
+      },
+      "clips": [
+        {
+          "key": "ar_around_01",
+          "group": "recorded",
+          "language": "ar",
+          "audio_s": 3.27,
+          "latency_s": 0.963,
+          "rtf": 0.2944,
+          "confidence": 0.784,
+          "status": "ok",
+          "reference": "قولي إيه الحاجات اللي حواليا دلوقتي.",
+          "text": "واللي إيه الحاجات اللي حواليا دلوقتي.",
+          "intent": {
+            "status": "ok",
+            "intent": "detect_objects",
+            "confidence": 0.967
+          }
+        },
+        {
+          "key": "ar_read_01",
+          "group": "recorded",
+          "language": "ar",
+          "audio_s": 4.2,
+          "latency_s": 1.047,
+          "rtf": 0.2493,
+          "confidence": 0.615,
+          "status": "ok",
+          "reference": "اقرا الورقة دي من فضلك، عايز أعرف المكتوب فيها.",
+          "text": "تقرر الورقة دي من فضلك عايزار في المكتوب فيها.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.73
+          }
+        },
+        {
+          "key": "en_around_01",
+          "group": "recorded",
+          "language": "en",
+          "audio_s": 4.83,
+          "latency_s": 0.882,
+          "rtf": 0.1826,
+          "confidence": 0.777,
+          "status": "ok",
+          "reference": "Tell me what objects are around me right now.",
+          "text": "tell me what object are around me right now.",
+          "intent": {
+            "status": "ok",
+            "intent": "detect_objects",
+            "confidence": 0.896
+          }
+        },
+        {
+          "key": "en_read_01",
+          "group": "recorded",
+          "language": "en",
+          "audio_s": 5.13,
+          "latency_s": 0.859,
+          "rtf": 0.1675,
+          "confidence": 0.835,
+          "status": "ok",
+          "reference": "Please read this page for me, I want to know what is written on it.",
+          "text": "please read this page for me, i want to know what is written on it.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.525
+          }
+        },
+        {
+          "key": "tts_ar_onecore",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 4.95,
+          "latency_s": 0.912,
+          "rtf": 0.1842,
+          "confidence": 0.761,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بطاعك، إيه اللي محتاجةً.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_onecore",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 3.64,
+          "latency_s": 0.741,
+          "rtf": 0.2035,
+          "confidence": 0.846,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "i am your assistant, what do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        },
+        {
+          "key": "tts_ar_edge",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 4.896,
+          "latency_s": 0.984,
+          "rtf": 0.2009,
+          "confidence": 0.725,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بطعط، إيه اللي محتاجةً؟",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_edge",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 3.864,
+          "latency_s": 0.854,
+          "rtf": 0.2211,
+          "confidence": 0.861,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "i am your assistant. what do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        },
+        {
+          "key": "tts_ar_piper",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 3.854,
+          "latency_s": 0.909,
+          "rtf": 0.2358,
+          "confidence": 0.813,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بطارك، إيه اللي محتاجه؟",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_piper",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 2.194,
+          "latency_s": 0.87,
+          "rtf": 0.3963,
+          "confidence": 0.879,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "i am your assistant, what do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "model": "small",
+      "compute_type": "int8",
+      "beam_size": 1,
+      "load_s": 2.4,
+      "rss_loaded_mb": 320.6,
+      "rss_after_mb": 10.4,
+      "wer": 0.0741,
+      "wer_ar": 0.1818,
+      "wer_en": 0.0,
+      "exact": "6/10",
+      "audio_s": 40.83,
+      "latency_s": 25.63,
+      "rtf": 0.6277,
+      "intent": {
+        "recorded_clips": 4,
+        "tts_negative_clips": 6,
+        "false_accepts": 0
+      },
+      "clips": [
+        {
+          "key": "ar_around_01",
+          "group": "recorded",
+          "language": "ar",
+          "audio_s": 3.27,
+          "latency_s": 2.87,
+          "rtf": 0.8777,
+          "confidence": 0.838,
+          "status": "ok",
+          "reference": "قولي إيه الحاجات اللي حواليا دلوقتي.",
+          "text": "قولي إيه الحقية اللي حواليا دلوقتي.",
+          "intent": {
+            "status": "ok",
+            "intent": "detect_objects",
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "ar_read_01",
+          "group": "recorded",
+          "language": "ar",
+          "audio_s": 4.2,
+          "latency_s": 3.296,
+          "rtf": 0.7848,
+          "confidence": 0.746,
+          "status": "ok",
+          "reference": "اقرا الورقة دي من فضلك، عايز أعرف المكتوب فيها.",
+          "text": "اقرأ الورقة دي من فتلك، عايز عرف المكتب فيها.",
+          "intent": {
+            "status": "ok",
+            "intent": "read_text",
+            "confidence": 0.933
+          }
+        },
+        {
+          "key": "en_around_01",
+          "group": "recorded",
+          "language": "en",
+          "audio_s": 4.83,
+          "latency_s": 2.297,
+          "rtf": 0.4756,
+          "confidence": 0.84,
+          "status": "ok",
+          "reference": "Tell me what objects are around me right now.",
+          "text": "Tell me what objects are around me right now.",
+          "intent": {
+            "status": "ok",
+            "intent": "detect_objects",
+            "confidence": 0.956
+          }
+        },
+        {
+          "key": "en_read_01",
+          "group": "recorded",
+          "language": "en",
+          "audio_s": 5.13,
+          "latency_s": 2.351,
+          "rtf": 0.4582,
+          "confidence": 0.872,
+          "status": "ok",
+          "reference": "Please read this page for me, I want to know what is written on it.",
+          "text": "please read this page for me, i want to know what is written on it.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.525
+          }
+        },
+        {
+          "key": "tts_ar_onecore",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 4.95,
+          "latency_s": 2.457,
+          "rtf": 0.4963,
+          "confidence": 0.818,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بتاعك، إيه اللي محتاجةً.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_onecore",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 3.64,
+          "latency_s": 2.192,
+          "rtf": 0.6023,
+          "confidence": 0.954,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "I am your assistant. What do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        },
+        {
+          "key": "tts_ar_edge",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 4.896,
+          "latency_s": 2.524,
+          "rtf": 0.5154,
+          "confidence": 0.746,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بتاعوك، إيه اللي محتاجة",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_edge",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 3.864,
+          "latency_s": 2.192,
+          "rtf": 0.5674,
+          "confidence": 0.933,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "I am your assistant. What do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        },
+        {
+          "key": "tts_ar_piper",
+          "group": "tts",
+          "language": "ar",
+          "audio_s": 3.854,
+          "latency_s": 2.689,
+          "rtf": 0.6977,
+          "confidence": 0.852,
+          "status": "ok",
+          "reference": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+          "text": "أنا المساعد بطاع إيه اللي محتاجه.",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 0.95
+          }
+        },
+        {
+          "key": "tts_en_piper",
+          "group": "tts",
+          "language": "en",
+          "audio_s": 2.194,
+          "latency_s": 2.758,
+          "rtf": 1.2567,
+          "confidence": 0.905,
+          "status": "ok",
+          "reference": "I am your assistant. What do you need?",
+          "text": "I am your assistant, what do you need?",
+          "intent": {
+            "status": "uncertain",
+            "intent": null,
+            "confidence": 1.0
+          }
+        }
+      ]
+    }
+  ]
+}

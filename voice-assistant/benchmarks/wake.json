@@ -1,0 +1,467 @@
+{
+  "generated_at": "2026-11-29T23:36:05+00:00",
+  "model": "hey_vision",
+  "threshold": 0.99,
+  "positives": 13,
+  "negatives": 23,
+  "frr": 0.0,
+  "far": 0.0,
+  "missed": 0,
+  "false_accepts": 0,
+  "audio_s": 95.43,
+  "latency_s": 4.49,
+  "rtf": 0.047,
+  "clips": [
+    {
+      "key": "tts_onecore_hey_vision",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 0.64,
+      "audio_s": 2.0,
+      "latency_s": 0.113,
+      "rtf": 0.0563
+    },
+    {
+      "key": "tts_edge_hey_vision",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 0.8,
+      "audio_s": 2.0,
+      "latency_s": 0.124,
+      "rtf": 0.0618
+    },
+    {
+      "key": "tts_piper_hey_vision",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 0.64,
+      "audio_s": 2.0,
+      "latency_s": 0.105,
+      "rtf": 0.0524
+    },
+    {
+      "key": "hey_vision_01",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 0.9997,
+      "detected_at_s": 1.28,
+      "audio_s": 1.98,
+      "latency_s": 0.106,
+      "rtf": 0.0537
+    },
+    {
+      "key": "hey_vision_02",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 0.9993,
+      "detected_at_s": 1.28,
+      "audio_s": 1.98,
+      "latency_s": 0.108,
+      "rtf": 0.0544
+    },
+    {
+      "key": "hey_vision_03",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 1.2,
+      "audio_s": 1.98,
+      "latency_s": 0.105,
+      "rtf": 0.0528
+    },
+    {
+      "key": "hey_vision_04",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 1.28,
+      "audio_s": 1.98,
+      "latency_s": 0.106,
+      "rtf": 0.0536
+    },
+    {
+      "key": "hey_vision_05",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 0.9997,
+      "detected_at_s": 1.2,
+      "audio_s": 1.98,
+      "latency_s": 0.104,
+      "rtf": 0.0526
+    },
+    {
+      "key": "hey_vision_06",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 1.12,
+      "audio_s": 1.98,
+      "latency_s": 0.107,
+      "rtf": 0.054
+    },
+    {
+      "key": "hey_vision_07",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 0.9999,
+      "detected_at_s": 1.12,
+      "audio_s": 1.98,
+      "latency_s": 0.108,
+      "rtf": 0.0545
+    },
+    {
+      "key": "hey_vision_08",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 1.12,
+      "audio_s": 1.98,
+      "latency_s": 0.104,
+      "rtf": 0.0527
+    },
+    {
+      "key": "hey_vision_09",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 0.9965,
+      "detected_at_s": 1.44,
+      "audio_s": 1.98,
+      "latency_s": 0.106,
+      "rtf": 0.0534
+    },
+    {
+      "key": "hey_vision_10",
+      "positive": true,
+      "status": "ok",
+      "detected": true,
+      "score": 1.0,
+      "detected_at_s": 1.12,
+      "audio_s": 1.98,
+      "latency_s": 0.104,
+      "rtf": 0.0527
+    },
+    {
+      "key": "silence",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0237,
+      "detected_at_s": null,
+      "audio_s": 3.0,
+      "latency_s": 0.134,
+      "rtf": 0.0447
+    },
+    {
+      "key": "white_noise",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.8042,
+      "detected_at_s": null,
+      "audio_s": 3.0,
+      "latency_s": 0.133,
+      "rtf": 0.0444
+    },
+    {
+      "key": "room_noise",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.2891,
+      "detected_at_s": null,
+      "audio_s": 3.0,
+      "latency_s": 0.134,
+      "rtf": 0.0448
+    },
+    {
+      "key": "ar_around_01",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0021,
+      "detected_at_s": null,
+      "audio_s": 3.27,
+      "latency_s": 0.136,
+      "rtf": 0.0415
+    },
+    {
+      "key": "ar_read_01",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0001,
+      "detected_at_s": null,
+      "audio_s": 4.2,
+      "latency_s": 0.162,
+      "rtf": 0.0386
+    },
+    {
+      "key": "en_around_01",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.8839,
+      "detected_at_s": null,
+      "audio_s": 4.83,
+      "latency_s": 0.18,
+      "rtf": 0.0373
+    },
+    {
+      "key": "en_read_01",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.9864,
+      "detected_at_s": null,
+      "audio_s": 5.13,
+      "latency_s": 0.206,
+      "rtf": 0.0402
+    },
+    {
+      "key": "ar_onecore",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0227,
+      "detected_at_s": null,
+      "audio_s": 4.95,
+      "latency_s": 0.188,
+      "rtf": 0.0379
+    },
+    {
+      "key": "en_onecore",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.8288,
+      "detected_at_s": null,
+      "audio_s": 3.64,
+      "latency_s": 0.146,
+      "rtf": 0.0401
+    },
+    {
+      "key": "ar_edge",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.8037,
+      "detected_at_s": null,
+      "audio_s": 4.896,
+      "latency_s": 0.184,
+      "rtf": 0.0377
+    },
+    {
+      "key": "en_edge",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.7865,
+      "detected_at_s": null,
+      "audio_s": 3.864,
+      "latency_s": 0.155,
+      "rtf": 0.0402
+    },
+    {
+      "key": "ar_piper",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0018,
+      "detected_at_s": null,
+      "audio_s": 3.854,
+      "latency_s": 0.153,
+      "rtf": 0.0398
+    },
+    {
+      "key": "en_piper",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.2385,
+      "detected_at_s": null,
+      "audio_s": 2.194,
+      "latency_s": 0.113,
+      "rtf": 0.0517
+    },
+    {
+      "key": "negative_01",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0098,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.106,
+      "rtf": 0.0538
+    },
+    {
+      "key": "negative_02",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.7324,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.108,
+      "rtf": 0.0548
+    },
+    {
+      "key": "negative_03",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.8969,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.106,
+      "rtf": 0.0534
+    },
+    {
+      "key": "negative_04",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0045,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.105,
+      "rtf": 0.0531
+    },
+    {
+      "key": "negative_05",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.189,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.108,
+      "rtf": 0.0546
+    },
+    {
+      "key": "negative_06",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0617,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.107,
+      "rtf": 0.0542
+    },
+    {
+      "key": "negative_07",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.0718,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.107,
+      "rtf": 0.0539
+    },
+    {
+      "key": "negative_08",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.005,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.107,
+      "rtf": 0.0543
+    },
+    {
+      "key": "negative_09",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.2277,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.105,
+      "rtf": 0.053
+    },
+    {
+      "key": "negative_10",
+      "positive": false,
+      "status": "ok",
+      "detected": false,
+      "score": 0.6718,
+      "detected_at_s": null,
+      "audio_s": 1.98,
+      "latency_s": 0.105,
+      "rtf": 0.0529
+    }
+  ],
+  "positive_groups": {
+    "recorded-positive": 10,
+    "tts-positive": 3
+  },
+  "sweep": [
+    {
+      "threshold": 0.3,
+      "frr": 0.0,
+      "far": 0.4348,
+      "missed": 0,
+      "false_accepts": 10
+    },
+    {
+      "threshold": 0.4,
+      "frr": 0.0,
+      "far": 0.3478,
+      "missed": 0,
+      "false_accepts": 8
+    },
+    {
+      "threshold": 0.5,
+      "frr": 0.0,
+      "far": 0.3043,
+      "missed": 0,
+      "false_accepts": 7
+    },
+    {
+      "threshold": 0.6,
+      "frr": 0.0,
+      "far": 0.3043,
+      "missed": 0,
+      "false_accepts": 7
+    },
+    {
+      "threshold": 0.7,
+      "frr": 0.0,
+      "far": 0.2609,
+      "missed": 0,
+      "false_accepts": 6
+    },
+    {
+      "threshold": 0.8,
+      "frr": 0.0,
+      "far": 0.2609,
+      "missed": 0,
+      "false_accepts": 6
+    },
+    {
+      "threshold": 0.9,
+      "frr": 0.0,
+      "far": 0.1739,
+      "missed": 0,
+      "false_accepts": 4
+    }
+  ]
+}

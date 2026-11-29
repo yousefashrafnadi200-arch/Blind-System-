@@ -1,0 +1,62 @@
+[
+  {
+    "file": "ar_onecore.wav",
+    "language": "ar",
+    "text": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+    "backend": "onecore",
+    "voice": "Microsoft Hoda",
+    "duration_s": 4.95,
+    "peak": 0.9,
+    "clipped_samples": 0
+  },
+  {
+    "file": "en_onecore.wav",
+    "language": "en",
+    "text": "I am your assistant. What do you need?",
+    "backend": "onecore",
+    "voice": "Microsoft David",
+    "duration_s": 3.64,
+    "peak": 0.9,
+    "clipped_samples": 0
+  },
+  {
+    "file": "ar_edge.wav",
+    "language": "ar",
+    "text": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+    "backend": "edge",
+    "voice": "ar-EG-SalmaNeural",
+    "duration_s": 4.9,
+    "peak": 0.9,
+    "clipped_samples": 0
+  },
+  {
+    "file": "en_edge.wav",
+    "language": "en",
+    "text": "I am your assistant. What do you need?",
+    "backend": "edge",
+    "voice": "en-US-AriaNeural",
+    "duration_s": 3.86,
+    "peak": 0.9,
+    "clipped_samples": 0
+  },
+  {
+    "file": "ar_piper.wav",
+    "language": "ar",
+    "text": "أنا المساعد بتاعك. إيه اللي محتاجه؟",
+    "backend": "piper",
+    "voice": "ar_JO-kareem-medium",
+    "duration_s": 3.85,
+    "peak": 0.9,
+    "clipped_samples": 0
+  },
+  {
+    "file": "en_piper.wav",
+    "language": "en",
+    "text": "I am your assistant. What do you need?",
+    "backend": "piper",
+    "voice": "en_US-lessac-medium",
+    "duration_s": 2.19,
+    "peak": 0.9,
+    "clipped_samples": 0
+  }
+]
