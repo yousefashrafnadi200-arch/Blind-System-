@@ -144,6 +144,7 @@ EXPECTED_COMMANDS = {
     "describe_scene": "scene",
     "emergency": "emergency",
     "device_status": "device",
+    "describe_emotion": "emotion",
 }
 
 
@@ -164,7 +165,7 @@ def _intent(result: dict) -> str | None:
 # --------------------------------------------------------------------------- #
 # Vocabulary and configuration validation
 # --------------------------------------------------------------------------- #
-def test_vocabulary_covers_the_six_features(specs):
+def test_vocabulary_covers_all_seven_features(specs):
     assert {spec.id: spec.feature for spec in specs} == EXPECTED_COMMANDS
     for spec in specs:
         assert len(spec.phrases) >= 12, f"{spec.id} needs at least 12 spoken variations"

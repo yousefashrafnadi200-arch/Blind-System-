@@ -227,6 +227,32 @@
         "how full is the battery",
         "battery remaining"
       ]
+    },
+    {
+      "id": "describe_emotion",
+      "feature": "emotion",
+      "reply": {
+        "ar": "هشوف مزاجك دلوقتي.",
+        "en": "Let me check how you look."
+      },
+      "phrases": [
+        "إزاي ببدو",
+        "ازاي ببدو",
+        "ببدو فين",
+        "إيه المشاعر بتاعتي",
+        "اعرف مشاعري",
+        "إزاي مزاجي",
+        "قولي مزاجي",
+        "ببدو فرحان ولا زعلان",
+        "how do i look",
+        "how do i feel",
+        "what emotion am i showing",
+        "what is my mood",
+        "tell me my emotion",
+        "describe my feelings",
+        "how am i feeling",
+        "what face am i making"
+      ]
     }
   ]
 }

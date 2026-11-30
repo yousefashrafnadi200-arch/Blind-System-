@@ -424,3 +424,63 @@ def test_close_is_safe_twice():
     pipeline = _pipeline()
     pipeline.close()
     pipeline.close()
+
+
+# --------------------------------------------------------------------------- #
+# Real feature adapters plugged into the pipeline
+# --------------------------------------------------------------------------- #
+def test_uncertain_feature_result_downgrades_the_pipeline():
+    def handler(feature, payload):
+        return uncertain(
+            {"feature": feature, "name": "Unknown", "reply": NOT_SURE}, 0.1
+        )
+
+    pipeline = _pipeline(
+        intents=FakeIntents([_intent_result("identify_person", "face")]),
+        handler=handler,
+    )
+
+    result = pipeline.process_text("who is in front of me", language="en")
+
+    assert result["status"] == "uncertain"
+    assert result["confidence"] == pytest.approx(0.1)
+    assert result["result"]["reply"] == NOT_SURE["en"]
+    assert result["result"]["statuses"]["feature"] == "uncertain"
+
+
+def test_feature_reply_overrides_the_generic_command_reply():
+    def handler(feature, payload):
+        return ok(
+            {
+                "feature": feature,
+                "name": "Moaz",
+                "confidence": 0.92,
+                "reply": {"ar": "ده معاذ", "en": "This is Moaz."},
+            },
+            0.92,
+        )
+
+    pipeline = _pipeline(
+        intents=FakeIntents([_intent_result("identify_person", "face")]),
+        handler=handler,
+    )
+
+    result = pipeline.process_text("who is this", language="en")
+
+    assert result["status"] == "ok"
+    assert result["result"]["reply"] == "This is Moaz."
+    assert result["confidence"] == pytest.approx(0.9)  # min(intent 0.90, feature 0.92)
+    assert pipeline.tts.calls == [("This is Moaz.", "en")]
+
+
+def test_error_feature_result_becomes_a_pipeline_error():
+    def handler(feature, payload):
+        return error("camera is not available")
+
+    pipeline = _pipeline(
+        intents=FakeIntents([_intent_result("identify_person", "face")]),
+        handler=handler,
+    )
+    result = pipeline.process_text("who is this", language="en")
+    assert result["status"] == "error"
+    assert "camera" in result["result"]["error"]

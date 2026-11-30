@@ -1,20 +1,17 @@
-# Voice Assistant — Moaz
+# AI Blind Aid — Voice Pipeline
 
-Voice front-end module for the Blind System. It lives in its own folder and does not
-depend on `face-recognition/` or `emotion/`.
+Voice front-end for the AI Blind Aid System:
 
 ```
 wake word  ->  record (Silero VAD)  ->  STT (faster-whisper)  ->  intent  ->  spoken reply (TTS)
 ```
 
-Part of <https://github.com/yousefashrafnadi200-arch/Blind-System->.
-Owner: **Moaz Sameh**. Branch: `moaz/voice-assistant`.
+Owner: **Moaz Sameh**. Status: Steps 1–7 are implemented and measured on the laptop (contract,
+TTS, intents, VAD/recording, STT, wake word with real-speaker FRR/FAR, end-to-end pipeline plus
+face/emotion adapters). Raspberry Pi benchmarks and YOLO/OCR handlers are still outstanding.
 
 All numbers below were measured on the development laptop (Windows, CPU-only, Python 3.10.10)
-between **28–30 Nov 2026** unless stated otherwise. Raspberry Pi 5 numbers are **not** measured yet.
-
-Models and generated audio are **not committed** (`voice/models/`, `voice/cache/` are ignored).
-See §2 and §6 for how to recreate them locally.
+on **28 Nov 2026** unless stated otherwise. Raspberry Pi 5 numbers are **not** measured yet.
 
 ---
 
@@ -31,10 +28,11 @@ See §2 and §6 for how to recreate them locally.
 | `voice/wake.py` | Wake word: custom "Hey Vision" ONNX model + Porcupine fallback, FRR/FAR benchmark |
 | `voice/train_wake.py` | Local training of the custom wake model (TTS data + ONNX export) |
 | `voice/pipeline.py` | End-to-end composition: wake → record → STT → intent → TTS, playback gate |
-| `voice/intents.py` | Fuzzy intent matcher (6 commands, 156 phrases) |
+| `voice/intents.py` | Fuzzy intent matcher (7 commands, 182 phrases) |
+| `voice/features.py` | Adapters to Youssef's face-recognition / emotion modules |
 | `voice/commands.json` | Command vocabulary, replies and feature mapping |
 | `voice/tts.py` | TTS engines (`onecore`, `edge`, `piper`, phone stub), cache, CLI |
-| `tests/` | 364 tests; the real-model tests are skipped if a model is absent |
+| `tests/` | 396 tests; tests needing downloaded models are skipped |
 
 Every feature returns the same contract:
 
@@ -49,46 +47,28 @@ Every feature returns the same contract:
 ## 2. Quick start
 
 ```powershell
-# from the repository root
-cd voice-assistant
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-
-.\.venv\Scripts\python.exe -m voice.tts --test                 # speak the built-in lines
-.\.venv\Scripts\python.exe -m voice.intents --text "اقرا الورقة"
-.\.venv\Scripts\python.exe -m voice.record                     # record the 4 benchmark clips
-.\.venv\Scripts\python.exe -m voice.stt --benchmark tiny base small
-.\.venv\Scripts\python.exe -m voice.wake --list                # downloaded wake models
-.\.venv\Scripts\python.exe -m voice.train_wake                # retrain "Hey Vision" (optional)
-.\.venv\Scripts\python.exe -m voice.wake --benchmark           # FRR/FAR + threshold sweep
-.\.venv\Scripts\python.exe -m voice.wake --record 10           # real "Hey Vision" positives
-.\.venv\Scripts\python.exe -m voice.wake --record 10 --negative  # same speaker, other phrases
-.\.venv\Scripts\python.exe -m voice.wake --mic                 # live detection (Ctrl+C)
-.\.venv\Scripts\python.exe -m voice.pipeline --text "اقرا الورقة" --no-speak
-.\.venv\Scripts\python.exe -m voice.pipeline --file tests/audio_samples/en_around_01.wav --no-speak
-.\.venv\Scripts\python.exe -m voice.pipeline --mic             # wake + one command
-.\.venv\Scripts\python.exe -m voice.pipeline --loop            # continuous demo
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m pip check
+cd "C:\Users\Home\Desktop\Moaz\blind AI"
+.\venv\Scripts\python.exe -m voice.tts --test                 # speak the built-in lines
+.\venv\Scripts\python.exe -m voice.intents --text "اقرا الورقة"
+.\venv\Scripts\python.exe -m voice.record                     # record the 4 benchmark clips
+.\venv\Scripts\python.exe -m voice.stt --benchmark tiny base small
+.\venv\Scripts\python.exe -m voice.wake --list                # downloaded wake models
+.\venv\Scripts\python.exe -m voice.train_wake                # retrain "Hey Vision" (optional)
+.\venv\Scripts\python.exe -m voice.wake --benchmark           # FRR/FAR + threshold sweep
+.\venv\Scripts\python.exe -m voice.wake --record 10           # real "Hey Vision" positives
+.\venv\Scripts\python.exe -m voice.wake --record 10 --negative  # same speaker, other phrases
+.\venv\Scripts\python.exe -m voice.wake --mic                 # live detection (Ctrl+C)
+.\venv\Scripts\python.exe -m voice.pipeline --text "اقرا الورقة" --no-speak
+.\venv\Scripts\python.exe -m voice.pipeline --file tests/audio_samples/en_around_01.wav --no-speak
+.\venv\Scripts\python.exe -m voice.pipeline --mic             # wake + one command
+.\venv\Scripts\python.exe -m voice.pipeline --loop            # continuous demo (stub features)
+.\venv\Scripts\python.exe -m voice.pipeline --text "who is in front of me" --features face,emotion --no-speak
+.\venv\Scripts\python.exe -m pytest -q
+.\venv\Scripts\python.exe -m pip check
 ```
 
 The Windows console is `cp1252`; every entry point reconfigures stdout to UTF-8. If Arabic still
 looks reversed, read it in Windows Terminal or Notepad — the audio and the files are correct.
-
-**Models are not in git** (large binaries). On a fresh clone:
-
-```powershell
-# openWakeWord front-end (needed by voice.train_wake and voice.wake)
-.\.venv\Scripts\python.exe -c "from openwakeword.utils import download_models; download_models(model_names=['hey_jarvis_v0.1'], target_directory='voice/models/wake')"
-
-# Silero VAD: download silero_vad.onnx from github.com/snakers4/silero-vad
-# into voice/models/vad/ (or use vad_backend="energy" in config to skip it)
-
-.\.venv\Scripts\python.exe -m voice.train_wake   # creates voice/models/wake/hey_vision.onnx
-```
-
-faster-whisper downloads its STT models on first use into `voice/models/stt/`. Piper voices are
-only needed for the `piper` TTS backend and go into `voice/models/tts/`.
 
 ---
 
@@ -180,8 +160,8 @@ target users, not only by WER.
 
 ### 3.3 Intent matcher
 
-- 6 commands, 156 phrases in `commands.json`; editing the JSON needs no code change.
-- 156/156 config phrases resolve exactly (confidence 1.0).
+- 7 commands, 182 phrases in `commands.json`; editing the JSON needs no code change.
+- 182/182 config phrases resolve exactly (confidence 1.0).
 - Held-out set: 51/59 = **86.4%** correct; **0/15** negatives accepted.
 - **0.84 ms** per utterance.
 - Fuzzy score = max(char ratio, token-sort ratio, token-set ratio weighted by length ratio);
@@ -261,7 +241,34 @@ Safety behaviour implemented in `voice/pipeline.py`:
 - One retry per command (`max_retries=1`) on an uncertain result.
 - The wake detector is reset and the microphone is not read while a reply is playing, so the
   assistant cannot hear itself. Intent-level self-reply rejection is still kept as a second layer.
-- Feature handlers are a **stub** (`{"status": "pending"}`); YOLO/OCR/face code is not wired yet.
+- By default feature handlers are still a **stub**; pass `--features face,emotion` to wire the
+  real adapters (see §3.7). YOLO/OCR handlers are not wired yet.
+
+### 3.7 Feature adapters — Youssef's modules (face + emotion)
+
+`voice/features.py` imports the two independent modules from the same GitHub repo
+(`face-recognition/`, `emotion/`) **without changing them**, builds them once, and returns the
+shared contract. `python -m voice.pipeline --features face,emotion` enables them; unknown
+features stay `pending`. A handler result with `status="uncertain"` downgrades the whole pipeline
+to "not sure" — an unknown face is never named.
+
+Tested on Youssef's own `face-recognition/Faces/` images (19 embeddings, cached in 4.4 s):
+
+| input | intent | feature result | spoken reply | status |
+|---|---|---|---|---|
+| Moaz image + "who is in front of me" | `identify_person` | `Moaz`, similarity 1.000 | "This is Moaz." | ok |
+| Yousef image + same question | `identify_person` | `Yousef`, similarity 1.000 | "This is Yousef." | ok |
+| Moaz image + `emotion` adapter | `describe_emotion` | `مستخف` (Contempt) | label in Arabic | ok |
+| Yousef image + `emotion` adapter | `describe_emotion` | `مندهش` (Surprise) | label in Arabic | ok |
+
+Dependencies installed locally: `insightface` (auto-downloads `buffalo_l`) and the HSEmotion
+ONNX model (16 MB) into `voice/models/emotion/`. Both are **not committed**. `numpy==2.2.6` and
+`torch==2.14.1` stayed unchanged; `pip check` is clean.
+
+**Prompt side effect found and fixed:** adding the 16 new emotion phrases to `commands.json`
+raised base WER 0.099 → 0.161 because the auto prompt grew past ~450 chars. The emotion command is
+therefore in `STTConfig.prompt_exclude`: the intent matcher still recognises it, but Whisper is not
+primed with its everyday words. WER is back to **0.099** for base and **0.074** for small.
 
 ---
 
@@ -290,6 +297,9 @@ prompt; adding the domain prompt brought it to **0.021**. Arabic stayed at **0.6
   recordings, but a second speaker would need new recordings. It is an English phrase — there is
   still no Arabic "يا مساعد" model. Porcupine remains an optional fallback, but its Console
   currently requires company/trial info.
+- **Face/emotion adapters were only tested on still images from the repo** (19 embeddings), not on
+  live camera frames or on blind users. The emotion module returns a label, not a probability.
+  YOLO/OCR handlers are still stubs.
 - **Echo:** the assistant's own replies are rejected at the intent level (0/6 false accepts) and
   the pipeline does not read the mic during playback; a full two-speaker loopback test is still
   outstanding.
@@ -309,8 +319,8 @@ The "Hey Vision" model is already trained and is the default (`voice/models/wake
 To regenerate it (e.g. with more voices or new negatives):
 
 ```powershell
-.\.venv\Scripts\python.exe -m voice.train_wake
-.\.venv\Scripts\python.exe -m voice.train_wake --skip-generate   # reuse cached clips
+.\venv\Scripts\python.exe -m voice.train_wake
+.\venv\Scripts\python.exe -m voice.train_wake --skip-generate   # reuse cached clips
 ```
 
 `voice/train_wake.py` generates TTS positives/negatives, extracts **streaming** embeddings
@@ -322,9 +332,9 @@ cannot leak across it. It also uses the real recordings from step 6 below.
 **Recordings already collected (Moaz):**
 
 ```powershell
-.\.venv\Scripts\python.exe -m voice.wake --record 10            # positives -> tests/audio_samples/wake/
-.\.venv\Scripts\python.exe -m voice.wake --record 10 --negative  # negatives -> tests/audio_samples/wake_negative/
-.\.venv\Scripts\python.exe -m voice.wake --benchmark            # FRR/FAR + threshold sweep
+.\venv\Scripts\python.exe -m voice.wake --record 10            # positives -> tests/audio_samples/wake/
+.\venv\Scripts\python.exe -m voice.wake --record 10 --negative  # negatives -> tests/audio_samples/wake_negative/
+.\venv\Scripts\python.exe -m voice.wake --benchmark            # FRR/FAR + threshold sweep
 ```
 
 `--negative` matters: without same-speaker negatives the model learned Moaz's voice instead of
@@ -339,15 +349,16 @@ details or a trial, so it is *not* required for this project and is not the defa
 ## 7. Reproduce
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m voice.stt --benchmark tiny base small --json-out benchmarks/stt.json
-.\.venv\Scripts\python.exe -m voice.stt --file tests/audio_samples/en_read_01.wav --language en
-.\.venv\Scripts\python.exe -m voice.train_wake --json-out benchmarks/wake_custom.json
-.\.venv\Scripts\python.exe -m voice.wake --benchmark --json-out benchmarks/wake.json
-.\.venv\Scripts\python.exe -m voice.wake --file voice/cache/wake/tts/tts_onecore_hey_vision.wav
-.\.venv\Scripts\python.exe -m voice.pipeline --file tests/audio_samples/en_around_01.wav --no-speak
-.\.venv\Scripts\python.exe -m voice.pipeline --text "read the page" --no-speak
+.\venv\Scripts\python.exe -m pytest -q
+.\venv\Scripts\python.exe -m pip check
+.\venv\Scripts\python.exe -m voice.stt --benchmark tiny base small --json-out benchmarks/stt.json
+.\venv\Scripts\python.exe -m voice.stt --file tests/audio_samples/en_read_01.wav --language en
+.\venv\Scripts\python.exe -m voice.train_wake --json-out benchmarks/wake_custom.json
+.\venv\Scripts\python.exe -m voice.wake --benchmark --json-out benchmarks/wake.json
+.\venv\Scripts\python.exe -m voice.wake --file voice/cache/wake/tts/tts_onecore_hey_vision.wav
+.\venv\Scripts\python.exe -m voice.pipeline --file tests/audio_samples/en_around_01.wav --no-speak
+.\venv\Scripts\python.exe -m voice.pipeline --text "read the page" --no-speak
+.\venv\Scripts\python.exe -m voice.pipeline --text "who is in front of me" --features face,emotion --no-speak
 ```
 
 The STT benchmark writes `benchmarks/stt.json` (per-clip transcripts, WER, RTF, RSS and intent

@@ -75,6 +75,10 @@ class STTConfig:
     initial_prompt: str | None = None  # explicit prompt (None = auto-build)
     auto_prompt: bool = True  # build the prompt from commands.json
     prompt_max_per_command: int = 6  # phrases per command per language (measured: 6 > 3)
+    # Commands whose vocabulary is deliberately kept out of the prompt. The
+    # emotion command uses everyday words ("feel", "mood") that made Whisper
+    # hallucinate on unrelated speech when the prompt grew past ~450 chars.
+    prompt_exclude: tuple[str, ...] = ("describe_emotion",)
     cpu_threads: int = 4  # Pi 5 has 4 cores; 4 is fine on the laptop too
     download_root: Path = MODELS_DIR / "stt"
     local_files_only: bool = False  # True on the Pi when models are pre-copied
@@ -141,6 +145,26 @@ class WakeWordConfig:
 
 
 @dataclass(frozen=True)
+class FeatureConfig:
+    """Adapters to the other modules in the Blind-System repo.
+
+    The defaults assume ``voice-assistant/`` lives next to ``face-recognition/``
+    and ``emotion/`` in the same repository. Nothing in those modules is changed.
+    """
+
+    repo_root: Path = ROOT.parent
+    face_module: Path = ROOT.parent / "face-recognition"
+    emotion_module: Path = ROOT.parent / "emotion"
+    faces_dir: Path = ROOT.parent / "face-recognition" / "Faces"
+    face_cache: Path = VOICE_DIR / "cache" / "face" / "embeddings.npz"
+    emotion_model: Path = MODELS_DIR / "emotion" / "enet_b0_8_best_vgaf.onnx"
+    camera_index: int = 0
+    det_size: tuple[int, int] = (320, 320)
+    face_threshold: float = 0.5
+    face_margin: float = 0.05
+
+
+@dataclass(frozen=True)
 class IntentConfig:
     """Matching settings for the fixed command list."""
 
@@ -199,6 +223,7 @@ class VoiceConfig:
     tts: TTSConfig = field(default_factory=TTSConfig)
     wake: WakeWordConfig = field(default_factory=WakeWordConfig)
     intents: IntentConfig = field(default_factory=IntentConfig)
+    features: FeatureConfig = field(default_factory=FeatureConfig)
     pipeline: PipelineConfig = field(default_factory=PipelineConfig)
 
     def with_overrides(self, **overrides: Any) -> "VoiceConfig":

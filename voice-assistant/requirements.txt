@@ -28,6 +28,10 @@ winrt-Windows.Storage.Streams>=2.3.0 ; sys_platform == "win32"
 winrt-Windows.Foundation>=2.3.0 ; sys_platform == "win32"
 winrt-Windows.Foundation.Collections>=2.3.0 ; sys_platform == "win32"
 
+# --- Feature adapters (other modules in the Blind-System repo) ---
+opencv-python>=4.9         # one camera frame for face/emotion features
+insightface>=0.7           # Youssef's FaceDetector + emotion face alignment
+
 # --- Benchmarks / tests ---
 jiwer>=3.0                # WER
 psutil>=5.9               # RSS memory

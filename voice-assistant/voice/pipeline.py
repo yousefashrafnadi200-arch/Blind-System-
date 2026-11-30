@@ -165,15 +165,35 @@ class BlindAidPipeline:
             "statuses": {"intent": intent_result["status"]},
         }
         status = intent_result["status"]
+        feature_confidence: float | None = None
 
         if status == "ok":
             if intent.get("intent") == "cancel":
                 payload["action"] = {"status": "cancelled"}
             else:
                 try:
-                    payload["action"] = self.handler(
+                    action = self.handler(
                         str(intent.get("feature") or ""), dict(intent)
                     )
+                    payload["action"] = action
+                    detail = action.get("result") if isinstance(action.get("result"), dict) else {}
+                    action_status = str(detail.get("status") or action.get("status") or "ok")
+                    payload["statuses"]["feature"] = action_status
+                    if "confidence" in action:
+                        feature_confidence = float(action["confidence"])
+                    payload["confidence_parts"]["feature"] = feature_confidence
+                    if action_status == "uncertain":
+                        # A feature that cannot confirm (unknown face, no face)
+                        # is never presented as a fact.
+                        status = "uncertain"
+                        payload["reply"] = self._pick_reply(NOT_SURE, language)
+                    elif action_status == "error":
+                        status = "error"
+                        payload["error"] = detail.get("error") or action.get("error") or "feature failed"
+                    elif detail.get("reply") or action.get("reply"):
+                        payload["reply"] = self._pick_reply(
+                            detail.get("reply") or action["reply"], language
+                        )
                 except Exception as exc:  # noqa: BLE001 - handler boundary
                     payload["error"] = f"feature handler failed: {exc}"
                     status = "error"
@@ -196,6 +216,9 @@ class BlindAidPipeline:
                 payload["tts"] = spoken["result"]
 
         parts = [float(c) for c in (stt_confidence, intent_confidence) if c is not None]
+        feature_confidence = payload.get("confidence_parts", {}).get("feature")
+        if feature_confidence is not None:
+            parts.append(float(feature_confidence))
         confidence = min(parts) if parts else 0.0
         return self._wrap(payload, confidence, status)
 
@@ -384,6 +407,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wake-keyword-path", action="append", default=[],
                         help="path to a .ppn keyword, repeatable")
     parser.add_argument("--tts-backend", default=None, help="onecore | edge | piper | phone")
+    parser.add_argument("--features", default="", help="comma-separated: face,emotion (default: stub)")
     parser.add_argument("--no-speak", action="store_true", help="do not play the reply")
     parser.add_argument("--seconds", type=float, default=None, help="wake-word timeout for --mic")
     args = parser.parse_args(argv)
@@ -415,7 +439,14 @@ def main(argv: list[str] | None = None) -> int:
         cfg = cfg.with_overrides(pipeline=replace(cfg.pipeline, **changes))
 
     try:
-        pipeline = BlindAidPipeline(cfg=cfg)
+        handler = None
+        if args.features.strip():
+            from .features import build_handler
+
+            handler = build_handler(
+                tuple(f.strip() for f in args.features.split(",") if f.strip()), cfg
+            )
+        pipeline = BlindAidPipeline(cfg=cfg, handler=handler)
     except Exception as exc:  # noqa: BLE001 - CLI boundary
         print(f"error: cannot create pipeline: {exc}")
         return 2

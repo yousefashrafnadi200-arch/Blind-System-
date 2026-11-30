@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from voice.config import MODELS_DIR, SAMPLES_DIR, STTConfig
+from voice.config import CONFIG, MODELS_DIR, SAMPLES_DIR, STTConfig
 from voice.stt import (
     STTError,
     WhisperSTT,
@@ -222,6 +222,17 @@ def test_domain_prompt_respects_language_and_size():
     assert "User commands" in english
     assert "أوامر المستخدم" not in english
     assert len(build_domain_prompt("en", 2)) < len(build_domain_prompt("en", 6))
+
+
+def test_prompt_exclude_skips_only_the_named_command():
+    included = build_domain_prompt("en", max_per_command=6)
+    excluded = build_domain_prompt("en", max_per_command=6, exclude=("describe_emotion",))
+    assert "how do i look" not in included  # the emotion command is excluded by default
+    assert "how do i look" in build_domain_prompt(
+        "en", max_per_command=6, exclude=()
+    )
+    assert len(excluded) <= len(included)
+    assert CONFIG.stt.prompt_exclude == ("describe_emotion",)
 
 
 def test_close_frees_the_model():

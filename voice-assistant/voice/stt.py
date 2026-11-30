@@ -123,19 +123,27 @@ def _is_arabic(text: str) -> bool:
     return any("\u0600" <= char <= "\u06ff" for char in text)
 
 
-def build_domain_prompt(language: str | None = None, max_per_command: int = 3) -> str:
+def build_domain_prompt(
+    language: str | None = None,
+    max_per_command: int = 3,
+    exclude: tuple[str, ...] | None = None,
+) -> str:
     """Build a compact Whisper prompt from ``commands.json``.
 
     Whisper's decoder is primed with the fixed vocabulary, which on the 10-clip
     benchmark cut WER from 0.272 to 0.099 (base) without accepting any of the
     assistant's own replies.  ``language`` keeps the prompt to one language when
-    the session language is known; ``None`` includes both.
+    the session language is known; ``None`` includes both.  ``exclude`` skips
+    command ids (see ``STTConfig.prompt_exclude``).
     """
     from .intents import load_commands
 
+    skipped = CONFIG.stt.prompt_exclude if exclude is None else exclude
     arabic: list[str] = []
     english: list[str] = []
     for command in load_commands():
+        if command.id in skipped:
+            continue
         arabic.extend([p for p in command.phrases if _is_arabic(p)][:max_per_command])
         english.extend([p for p in command.phrases if not _is_arabic(p)][:max_per_command])
 
