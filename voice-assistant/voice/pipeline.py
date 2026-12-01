@@ -31,6 +31,7 @@ from common.contract import FeatureResult, error, ok, uncertain
 from .audio import AudioError, MicSource, Utterance, record_utterance
 from .config import CONFIG, PipelineConfig, VoiceConfig
 from .intents import IntentMatcher
+from .orchestration import Command, CommandQueue, Orchestrator, call_with_timeout
 from .stt import WhisperSTT
 from .tts import create_tts, detect_language
 from .wake import PorcupineDetector, WakeWordDetector, create_detector
@@ -57,6 +58,7 @@ class BlindAidPipeline:
         intents: Any = None,
         tts: Any = None,
         handler: ActionHandler | None = None,
+        orchestrator: Orchestrator | None = None,
     ) -> None:
         self.cfg = cfg or CONFIG
         self.pcfg: PipelineConfig = self.cfg.pipeline
@@ -65,16 +67,49 @@ class BlindAidPipeline:
         self.intents = intents if intents is not None else IntentMatcher(cfg=self.cfg.intents)
         self.tts: Any = tts if tts is not None else create_tts(self.cfg.tts.backend, self.cfg.tts)
         self.handler = handler or stub_handler
+        self.orchestrator = orchestrator
+        self._queue = orchestrator.queue if orchestrator is not None else CommandQueue()
         self._tts_playing = False
+        if orchestrator is not None:
+            orchestrator.models.register("stt", lambda: self._ready(self.stt))
+            orchestrator.models.register("wake", lambda: self._ready(self.wake))
+            orchestrator.models.register("tts", lambda: self.tts)
+
+    @staticmethod
+    def _ready(component: Any) -> Any:
+        """Load a component lazily and return it, whatever load() returns."""
+        load = getattr(component, "load", None)
+        if callable(load):
+            loaded = load()
+            if loaded is not None:
+                return loaded
+        return component
 
     # -- lifecycle --------------------------------------------------------- #
     def preload(self) -> None:
         """Load wake + STT models up front so the first command is not slow."""
+        if self.orchestrator is not None:
+            self.orchestrator.models.get("wake")
+            self.orchestrator.models.get("stt")
+            return
         self.wake.load()
         self.stt.load()
 
+    def submit(self, text: str, priority: int = 0, language: str | None = None) -> None:
+        """Queue a command; SOS/obstacle callers can pass a higher priority."""
+        self._queue.push(Command(text=text, priority=priority, language=language))
+
+    def run_next(self) -> FeatureResult | None:
+        """Process the highest-priority queued command, if any."""
+        command = self._queue.pop()
+        if command is None:
+            return None
+        return self.process_text(command.text, language=command.language)
+
     def close(self) -> None:
         """Release model/audio resources; safe to call twice."""
+        if self.orchestrator is not None:
+            self.orchestrator.close()
         for component in (self.wake, self.stt, self.tts):
             close = getattr(component, "close", None)
             if callable(close):
@@ -172,9 +207,14 @@ class BlindAidPipeline:
                 payload["action"] = {"status": "cancelled"}
             else:
                 try:
-                    action = self.handler(
-                        str(intent.get("feature") or ""), dict(intent)
-                    )
+                    if self.orchestrator is not None:
+                        action = self.orchestrator.run(
+                            self.handler, str(intent.get("feature") or ""), dict(intent)
+                        )
+                    else:
+                        action = self.handler(
+                            str(intent.get("feature") or ""), dict(intent)
+                        )
                     payload["action"] = action
                     detail = action.get("result") if isinstance(action.get("result"), dict) else {}
                     action_status = str(detail.get("status") or action.get("status") or "ok")
@@ -410,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--features", default="", help="comma-separated: face,emotion (default: stub)")
     parser.add_argument("--no-speak", action="store_true", help="do not play the reply")
     parser.add_argument("--seconds", type=float, default=None, help="wake-word timeout for --mic")
+    parser.add_argument("--feature-timeout", type=float, default=5.0,
+                        help="max seconds a feature may take (default 5.0)")
     args = parser.parse_args(argv)
 
     cfg = CONFIG
@@ -439,6 +481,9 @@ def main(argv: list[str] | None = None) -> int:
         cfg = cfg.with_overrides(pipeline=replace(cfg.pipeline, **changes))
 
     try:
+        from .orchestration import Orchestrator
+
+        orchestrator = Orchestrator(timeout_s=args.feature_timeout)
         handler = None
         if args.features.strip():
             from .features import build_handler
@@ -446,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
             handler = build_handler(
                 tuple(f.strip() for f in args.features.split(",") if f.strip()), cfg
             )
-        pipeline = BlindAidPipeline(cfg=cfg, handler=handler)
+        pipeline = BlindAidPipeline(cfg=cfg, handler=handler, orchestrator=orchestrator)
     except Exception as exc:  # noqa: BLE001 - CLI boundary
         print(f"error: cannot create pipeline: {exc}")
         return 2

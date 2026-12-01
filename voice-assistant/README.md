@@ -6,12 +6,30 @@ Voice front-end for the AI Blind Aid System:
 wake word  ->  record (Silero VAD)  ->  STT (faster-whisper)  ->  intent  ->  spoken reply (TTS)
 ```
 
-Owner: **Moaz Sameh**. Status: Steps 1–7 are implemented and measured on the laptop (contract,
-TTS, intents, VAD/recording, STT, wake word with real-speaker FRR/FAR, end-to-end pipeline plus
-face/emotion adapters). Raspberry Pi benchmarks and YOLO/OCR handlers are still outstanding.
+Owner: **Moaz Sameh**. Status: Weeks 1–4 of Moaz's plan are implemented on the laptop; Weeks 5–9
+are pending (Pi, API, real detection/OCR). See the plan status in §2.
 
 All numbers below were measured on the development laptop (Windows, CPU-only, Python 3.10.10)
-on **28 Nov 2026** unless stated otherwise. Raspberry Pi 5 numbers are **not** measured yet.
+between **28 Nov – 1 Dec 2026** unless stated otherwise. Raspberry Pi 5 numbers are **not**
+measured yet.
+
+---
+
+## Status — Moaz plan
+
+| Week | Plan | Status |
+|---|---|---|
+| 1 | One repo + fixed structure + shared contract + feature stubs | ✅ `common/contract.py`, stubs in `voice/pipeline.py`; repo branch `moaz/voice-assistant` |
+| 2–3 | TTS → STT → wake word → intents | ✅ measured (§3.1–3.5) |
+| 4 | Real orchestrator: router, model manager, priority queue, timeout/fallback | ✅ `voice/orchestration.py` (§3.8) |
+| 5–6 | Move to Pi 5, measure latency/RAM/CPU, split processes | ⏳ no Pi hardware available |
+| 7–8 | Flutter/Firebase API, SOS, delivery state (DR-05) | ⏳ other teammate's part |
+| 9 | Real features + end-to-end trials | 🔶 face + emotion wired (§3.7); detection/OCR still stubs |
+
+**Note on repo layout:** Youssef's repo keeps each module independent at the root
+(`face-recognition/`, `emotion/`). Our work is added as one independent module,
+`voice-assistant/`, containing `voice/`, `common/` and the orchestrator helpers. The shared
+contract lives at `voice-assistant/common/contract.py`; the team can import that one file.
 
 ---
 
@@ -30,9 +48,10 @@ on **28 Nov 2026** unless stated otherwise. Raspberry Pi 5 numbers are **not** m
 | `voice/pipeline.py` | End-to-end composition: wake → record → STT → intent → TTS, playback gate |
 | `voice/intents.py` | Fuzzy intent matcher (7 commands, 182 phrases) |
 | `voice/features.py` | Adapters to Youssef's face-recognition / emotion modules |
+| `voice/orchestration.py` | Priority queue, model manager, timeout/fallback (Week 4) |
 | `voice/commands.json` | Command vocabulary, replies and feature mapping |
 | `voice/tts.py` | TTS engines (`onecore`, `edge`, `piper`, phone stub), cache, CLI |
-| `tests/` | 396 tests; tests needing downloaded models are skipped |
+| `tests/` | 410 tests; tests needing downloaded models are skipped |
 
 Every feature returns the same contract:
 
@@ -269,6 +288,24 @@ ONNX model (16 MB) into `voice/models/emotion/`. Both are **not committed**. `nu
 raised base WER 0.099 → 0.161 because the auto prompt grew past ~450 chars. The emotion command is
 therefore in `STTConfig.prompt_exclude`: the intent matcher still recognises it, but Whisper is not
 primed with its everyday words. WER is back to **0.099** for base and **0.074** for small.
+
+### 3.8 Orchestrator (Week 4)
+
+`voice/orchestration.py` adds the three missing pieces of the plan:
+
+- **Command router / priority queue:** `pipeline.submit(text, priority=N)` then
+  `pipeline.run_next()`. SOS/obstacle callers can pass a higher priority; FIFO order is kept
+  inside one priority.
+- **Model manager:** `Orchestrator.models.register(name, factory)` → lazy `get(name)` /
+  `unload(name)` / `unload_all()`. The pipeline registers `wake`, `stt` and `tts`; `preload()`
+  now goes through the manager. Heavy models stay out of RAM until needed.
+- **Timeout + fallback:** every feature call goes through `Orchestrator.run(...)` with
+  `--feature-timeout` (default 5 s). A slow feature becomes `uncertain` → spoken "not sure",
+  never a guessed answer. Exceptions become `error`.
+
+Verified with 14 unit tests (queue ordering, single-load/unload, timeout → "not sure",
+priority `submit`/`run_next`, manager-based preload). The orchestrator is optional: omitting it
+keeps the earlier direct path, so existing integrations do not break.
 
 ---
 
