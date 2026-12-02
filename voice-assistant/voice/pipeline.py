@@ -223,10 +223,14 @@ class BlindAidPipeline:
                         feature_confidence = float(action["confidence"])
                     payload["confidence_parts"]["feature"] = feature_confidence
                     if action_status == "uncertain":
-                        # A feature that cannot confirm (unknown face, no face)
-                        # is never presented as a fact.
+                        # A feature that cannot confirm (unknown face, no face,
+                        # missing name) is never presented as a fact. It may
+                        # still carry a specific instruction ("who is it?").
                         status = "uncertain"
-                        payload["reply"] = self._pick_reply(NOT_SURE, language)
+                        payload["reply"] = self._pick_reply(
+                            detail.get("reply") or action.get("reply") or NOT_SURE,
+                            language,
+                        )
                     elif action_status == "error":
                         status = "error"
                         payload["error"] = detail.get("error") or action.get("error") or "feature failed"

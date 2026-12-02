@@ -231,8 +231,15 @@ def test_prompt_exclude_skips_only_the_named_command():
     assert "how do i look" in build_domain_prompt(
         "en", max_per_command=6, exclude=()
     )
-    assert len(excluded) <= len(included)
-    assert CONFIG.stt.prompt_exclude == ("describe_emotion",)
+    # The enrollment vocabulary is excluded by default too, so the measured
+    # WER stays valid; an explicit single-command exclusion is longer.
+    assert "remember this person" not in included
+    assert len(excluded) > len(included)
+    assert CONFIG.stt.prompt_exclude == (
+        "describe_emotion",
+        "teach_person",
+        "correct_person",
+    )
 
 
 def test_close_frees_the_model():

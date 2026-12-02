@@ -448,6 +448,27 @@ def test_uncertain_feature_result_downgrades_the_pipeline():
     assert result["result"]["statuses"]["feature"] == "uncertain"
 
 
+def test_uncertain_feature_can_carry_its_own_instruction():
+    """Enrollment says "who is it?" instead of a generic "repeat?"."""
+
+    def handler(feature, payload):
+        return uncertain(
+            {"feature": feature, "reply": {"ar": "قول الاسم", "en": "Say the name"}},
+            0.0,
+        )
+
+    pipeline = _pipeline(
+        intents=FakeIntents([_intent_result("teach_person", "face_teach")]),
+        handler=handler,
+    )
+
+    result = pipeline.process_text("remember this person", language="en")
+
+    assert result["status"] == "uncertain"
+    assert result["result"]["reply"] == "Say the name"
+    assert pipeline.tts.calls == [("Say the name", "en")]
+
+
 def test_feature_reply_overrides_the_generic_command_reply():
     def handler(feature, payload):
         return ok(

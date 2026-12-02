@@ -78,7 +78,13 @@ class STTConfig:
     # Commands whose vocabulary is deliberately kept out of the prompt. The
     # emotion command uses everyday words ("feel", "mood") that made Whisper
     # hallucinate on unrelated speech when the prompt grew past ~450 chars.
-    prompt_exclude: tuple[str, ...] = ("describe_emotion",)
+    # The teach/correct commands are common words and would grow the prompt
+    # again, so they are left out too; WER stays at the measured value.
+    prompt_exclude: tuple[str, ...] = (
+        "describe_emotion",
+        "teach_person",
+        "correct_person",
+    )
     cpu_threads: int = 4  # Pi 5 has 4 cores; 4 is fine on the laptop too
     download_root: Path = MODELS_DIR / "stt"
     local_files_only: bool = False  # True on the Pi when models are pre-copied
@@ -162,6 +168,17 @@ class FeatureConfig:
     det_size: tuple[int, int] = (320, 320)
     face_threshold: float = 0.5
     face_margin: float = 0.05
+    # Teaching/correcting a person: several frames are averaged, and at least
+    # this many must contain a face before anything is written to Faces/.
+    enroll_frames: int = 5
+    enroll_min_samples: int = 2
+    enroll_warmup_frames: int = 2
+    # "No, this is X" relabels an existing folder only when most of its
+    # stored embeddings are this same face at the recognition threshold.
+    # Older images are moved to Faces/_archive/<name>_<time>/ (never deleted).
+    # Measured on Youssef's data: same person 0.41-0.69, different people <= 0.17.
+    relabel_min_similarity: float = 0.5
+    relabel_min_fraction: float = 0.75
 
 
 @dataclass(frozen=True)
@@ -171,6 +188,9 @@ class IntentConfig:
     commands_file: Path = COMMANDS_FILE
     threshold: float = 0.78  # below this -> "uncertain", never a guess
     min_margin: float = 0.05  # best must beat runner-up by this much
+    # A name-taking command also matches when its cue is one ASR typo away
+    # ("احفض الشخص" -> "احفظ الشخص"); the rest of the sentence is the name.
+    argument_prefix_min_score: float = 0.88
     # Phrases that mean "never mind" and should not become an intent.
     cancel_phrases: tuple[str, ...] = ("الغاء", "إلغاء", "cancel", "stop", "توقف")
     # Non-commands the assistant may hear (its own greeting, thanks, small

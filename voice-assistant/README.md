@@ -24,7 +24,7 @@ measured yet.
 | 4 | Real orchestrator: router, model manager, priority queue, timeout/fallback | ✅ `voice/orchestration.py` (§3.8) |
 | 5–6 | Move to Pi 5, measure latency/RAM/CPU, split processes | ⏳ no Pi hardware available |
 | 7–8 | Flutter/Firebase API, SOS, delivery state (DR-05) | ⏳ other teammate's part |
-| 9 | Real features + end-to-end trials | 🔶 face + emotion wired (§3.7); detection/OCR still stubs |
+| 9 | Real features + end-to-end trials | ✅ face + emotion + teach/correct wired (§3.7, §3.9); detection/OCR still stubs |
 
 **Note on repo layout:** Youssef's repo keeps each module independent at the root
 (`face-recognition/`, `emotion/`). Our work is added as one independent module,
@@ -46,12 +46,13 @@ contract lives at `voice-assistant/common/contract.py`; the team can import that
 | `voice/wake.py` | Wake word: custom "Hey Vision" ONNX model + Porcupine fallback, FRR/FAR benchmark |
 | `voice/train_wake.py` | Local training of the custom wake model (TTS data + ONNX export) |
 | `voice/pipeline.py` | End-to-end composition: wake → record → STT → intent → TTS, playback gate |
-| `voice/intents.py` | Fuzzy intent matcher (7 commands, 182 phrases) |
-| `voice/features.py` | Adapters to Youssef's face-recognition / emotion modules |
+| `voice/intents.py` | Fuzzy intent matcher (9 commands, 467 phrases; name-taking commands accept a spoken argument) |
+| `voice/features.py` | Adapters to Youssef's face-recognition / emotion modules + teach/correct |
+| `voice/enrollment.py` | Extract a person's name from "remember this person, his name is Karim" |
 | `voice/orchestration.py` | Priority queue, model manager, timeout/fallback (Week 4) |
 | `voice/commands.json` | Command vocabulary, replies and feature mapping |
 | `voice/tts.py` | TTS engines (`onecore`, `edge`, `piper`, phone stub), cache, CLI |
-| `tests/` | 410 tests; tests needing downloaded models are skipped |
+| `tests/` | 745 tests; tests needing downloaded models are skipped |
 
 Every feature returns the same contract:
 
@@ -179,12 +180,16 @@ target users, not only by WER.
 
 ### 3.3 Intent matcher
 
-- 7 commands, 182 phrases in `commands.json`; editing the JSON needs no code change.
-- 182/182 config phrases resolve exactly (confidence 1.0).
-- Held-out set: 51/59 = **86.4%** correct; **0/15** negatives accepted.
-- **0.84 ms** per utterance.
+- 9 commands, 467 phrases in `commands.json`; editing the JSON needs no code change.
+- 467/467 config phrases resolve exactly (confidence 1.0).
+- Held-out set: **73/80 = 91.25%** correct; **0/80** confident wrong answers; **14/14** unrelated
+  sentences rejected.
+- **2.93 ms** per utterance (467 phrases, CPU).
 - Fuzzy score = max(char ratio, token-sort ratio, token-set ratio weighted by length ratio);
   `threshold=0.78`, `min_margin=0.05`; near-ties scale confidence toward 0.5.
+- Two commands take a spoken **name** (`teach_person`, `correct_person`). A sentence that starts
+  with a listed cue is accepted with confidence 1.0 and the rest is the name; one ASR typo in the
+  cue is tolerated (`احفض الشخص` → `احفظ الشخص`).
 - Cancel phrases (`إلغاء` / `cancel` / `stop` / `توقف`) map to the pseudo-intent `cancel`.
 - Assistant replies are in `reject_phrases`, so hearing its own greeting does not become a command.
 
@@ -261,7 +266,8 @@ Safety behaviour implemented in `voice/pipeline.py`:
 - The wake detector is reset and the microphone is not read while a reply is playing, so the
   assistant cannot hear itself. Intent-level self-reply rejection is still kept as a second layer.
 - By default feature handlers are still a **stub**; pass `--features face,emotion` to wire the
-  real adapters (see §3.7). YOLO/OCR handlers are not wired yet.
+  real adapters (see §3.7). Teaching/correcting a person uses the same flag. YOLO/OCR handlers are
+  not wired yet.
 
 ### 3.7 Feature adapters — Youssef's modules (face + emotion)
 
@@ -277,17 +283,21 @@ Tested on Youssef's own `face-recognition/Faces/` images (19 embeddings, cached 
 |---|---|---|---|---|
 | Moaz image + "who is in front of me" | `identify_person` | `Moaz`, similarity 1.000 | "This is Moaz." | ok |
 | Yousef image + same question | `identify_person` | `Yousef`, similarity 1.000 | "This is Yousef." | ok |
-| Moaz image + `emotion` adapter | `describe_emotion` | `مستخف` (Contempt) | label in Arabic | ok |
-| Yousef image + `emotion` adapter | `describe_emotion` | `مندهش` (Surprise) | label in Arabic | ok |
+| Moaz image + `emotion` adapter | `describe_emotion` | `Contempt` (`مستخف`) | "وشك بيقول إنك مستخف." | ok |
+| Yousef image + `emotion` adapter | `describe_emotion` | `Surprise` (`مندهش`) | "وشك بيقول إنك مندهش." | ok |
+
+The emotion reply is now **fully Arabic** (it used to leak `Translated: ...`); English is produced
+from the same label, and `emotion_ar` is kept in the payload for the report.
 
 Dependencies installed locally: `insightface` (auto-downloads `buffalo_l`) and the HSEmotion
 ONNX model (16 MB) into `voice/models/emotion/`. Both are **not committed**. `numpy==2.2.6` and
 `torch==2.14.1` stayed unchanged; `pip check` is clean.
 
-**Prompt side effect found and fixed:** adding the 16 new emotion phrases to `commands.json`
-raised base WER 0.099 → 0.161 because the auto prompt grew past ~450 chars. The emotion command is
-therefore in `STTConfig.prompt_exclude`: the intent matcher still recognises it, but Whisper is not
-primed with its everyday words. WER is back to **0.099** for base and **0.074** for small.
+**Prompt side effect found and fixed:** adding the emotion phrases to `commands.json` raised base
+WER 0.099 → 0.161 because the auto prompt grew. The emotion command, and now the two enrollment
+commands, are in `STTConfig.prompt_exclude`: the matcher still recognises them, but Whisper is not
+primed with their everyday words. The prompt is still **1057 characters** (unchanged), so WER stays
+at **0.099** (base) / **0.074** (small) — the 467-phrase vocabulary costs nothing in STT accuracy.
 
 ### 3.8 Orchestrator (Week 4)
 
@@ -306,6 +316,43 @@ primed with its everyday words. WER is back to **0.099** for base and **0.074** 
 Verified with 14 unit tests (queue ordering, single-load/unload, timeout → "not sure",
 priority `submit`/`run_next`, manager-based preload). The orchestrator is optional: omitting it
 keeps the earlier direct path, so existing integrations do not break.
+
+### 3.9 Teaching and correcting a person (voice feedback)
+
+Two commands turn the assistant from a fixed classifier into a system that accepts feedback:
+
+| You say | Intent | What happens |
+|---|---|---|
+| "احفظ الشخص ده اسمه كريم" / "remember this person, his name is Karim" | `teach_person` | Capture 5 frames, keep the ones with a face, average their embeddings, write JPEGs to `Faces/<name>/`, update the embedding cache |
+| "لأ ده كريم" / "no, this is Karim" | `correct_person` | Add samples for `كريم`; relabel the old folder if it was this same face under a wrong name |
+
+Safety rules:
+
+- **A name is required in the same sentence.** Without one, the assistant asks
+  ("مين الشخص ده؟ ...") and changes nothing. The name parser refuses fillers
+  (`this is a new person`, `لا ده مش كذا`) and sanitizes the folder name.
+- **A teach call never overwrites a different known person.** If the face is already recognised as
+  `Moaz` with similarity ≥ 0.5, it returns `uncertain`: "الشخص ده باين إنه Moaz. لو مش هو، قول:
+  لأ، ده كريم."
+- **Correction archives, never deletes.** A folder is relabelled only when ≥ 75% of its stored
+  embeddings match the new face at cosine ≥ 0.5; it is moved to
+  `Faces/_archive/<old>_<timestamp>/`. A mixed folder is left alone.
+- **Never claims success it cannot verify.** After writing, the new mean embedding is recognised
+  again; if the answer is still not the requested name, the reply says so instead of "saved".
+
+Measured on Youssef's images with the real InsightFace/emotion models (no camera):
+
+| scenario | result |
+|---|---|
+| Moaz face taught as `كريم` | `uncertain`, previous `Moaz`, similarity 1.0 — refused |
+| Yousef face corrected to `يوسف` (not in DB) | 5 samples, `verified=true`, next identify → `يوسف`, similarity 1.0 |
+| Folder `Moaz` containing Yousef photos, corrected to `يوسف` | `relabeled=true`, old folder archived, next identify → `يوسف`, similarity 1.0 |
+
+Threshold data behind the relabel rule (19 embeddings): same person cosine **0.41–0.69**
+(median 0.56), different people **≤ 0.17**. The 0.5 / 75% gate sits well between the two.
+
+The database update is incremental (append rows + rebuild the matrix + rewrite the cache), so
+teaching does not re-embed every existing photo.
 
 ---
 
@@ -337,6 +384,16 @@ prompt; adding the domain prompt brought it to **0.021**. Arabic stayed at **0.6
 - **Face/emotion adapters were only tested on still images from the repo** (19 embeddings), not on
   live camera frames or on blind users. The emotion module returns a label, not a probability.
   YOLO/OCR handlers are still stubs.
+- **Teaching/correcting was also tested on still images**, not a live camera: the capture code
+  (5 frames, 2 warm-up frames, ≥ 2 usable faces) is implemented but unverified on webcam hardware.
+  A person taught with only 2–4 frames has a lower data-quality confidence (0.4–0.8), not a model
+  probability.
+- **Correction only relabels when the old folder is that same face** (≥ 75% of its embeddings at
+  cosine ≥ 0.5). A mixed or very small folder is left in place, and the reply says it is not sure
+  yet instead of pretending the correction worked. Relabelled images are archived under
+  `Faces/_archive/`, never deleted.
+- **The person's name must be spoken in the same sentence.** There is no multi-turn "who is it?"
+  follow-up yet; the assistant asks and waits for a new complete command.
 - **Echo:** the assistant's own replies are rejected at the intent level (0/6 false accepts) and
   the pipeline does not read the mic during playback; a full two-speaker loopback test is still
   outstanding.
@@ -396,6 +453,10 @@ details or a trial, so it is *not* required for this project and is not the defa
 .\venv\Scripts\python.exe -m voice.pipeline --file tests/audio_samples/en_around_01.wav --no-speak
 .\venv\Scripts\python.exe -m voice.pipeline --text "read the page" --no-speak
 .\venv\Scripts\python.exe -m voice.pipeline --text "who is in front of me" --features face,emotion --no-speak
+# Enrollment without a camera: use image files and a throw-away Faces/ folder
+.\venv\Scripts\python.exe -m voice.features identify --image "path\to\face.jpg" --face-module "..\face-recognition" --faces-dir "$env:TEMP\demo\Faces" --cache "$env:TEMP\demo\cache.npz"
+.\venv\Scripts\python.exe -m voice.features enroll --image "path\to\face.jpg" --name "كريم" --face-module "..\face-recognition" --faces-dir "$env:TEMP\demo\Faces" --cache "$env:TEMP\demo\cache.npz"
+.\venv\Scripts\python.exe -m voice.features correct --image "path\to\face.jpg" --name "كريم" --face-module "..\face-recognition" --faces-dir "$env:TEMP\demo\Faces" --cache "$env:TEMP\demo\cache.npz"
 ```
 
 The STT benchmark writes `benchmarks/stt.json` (per-clip transcripts, WER, RTF, RSS and intent

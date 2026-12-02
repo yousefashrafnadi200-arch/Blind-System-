@@ -87,13 +87,20 @@ def normalize(text: str) -> str:
 
 @dataclass(frozen=True)
 class CommandSpec:
-    """One command from commands.json."""
+    """One command from commands.json.
+
+    ``argument`` commands take a free-text name ("no, this is Karim"). A spoken
+    argument cannot be listed in the vocabulary, so the matcher accepts any
+    sentence that *starts with* one of their phrases and hands the rest to the
+    feature adapter.
+    """
 
     id: str
     feature: str
     reply: dict[str, str]
     phrases: tuple[str, ...]
     normalized: tuple[str, ...]
+    argument: bool = False
 
 
 def load_commands(path: str | Path | None = None) -> list[CommandSpec]:
@@ -147,6 +154,10 @@ def load_commands(path: str | Path | None = None) -> list[CommandSpec]:
                 f"{where} ({command_id}) needs 'reply' with non-empty 'ar' and 'en'"
             )
 
+        argument = raw.get("argument", False)
+        if not isinstance(argument, bool):
+            raise IntentConfigError(f"{where} ({command_id}) 'argument' must be true or false")
+
         phrases = raw.get("phrases")
         if not isinstance(phrases, list) or not phrases:
             raise IntentConfigError(f"{where} ({command_id}) needs a non-empty 'phrases' list")
@@ -176,6 +187,7 @@ def load_commands(path: str | Path | None = None) -> list[CommandSpec]:
                 reply={"ar": reply["ar"].strip(), "en": reply["en"].strip()},
                 phrases=tuple(phrases),
                 normalized=tuple(normalized),
+                argument=argument,
             )
         )
 
@@ -253,6 +265,41 @@ class IntentMatcher:
         self._exact: dict[str, CommandSpec] = {
             phrase: command for command in self.commands for phrase in command.normalized
         }
+        # Commands that take a spoken argument (a person's name) accept any
+        # sentence that starts with one of their phrases. The rest of the
+        # sentence is the argument, which cannot be listed in the vocabulary.
+        self._argument_prefixes: tuple[tuple[str, CommandSpec], ...] = tuple(
+            sorted(
+                (
+                    (phrase, command)
+                    for command in self.commands
+                    if command.argument
+                    for phrase in command.normalized
+                ),
+                key=lambda pair: len(pair[0]),
+                reverse=True,
+            )
+        )
+
+    def _argument_match(self, normalized: str) -> tuple[str, CommandSpec] | None:
+        """Longest argument-command phrase that prefixes ``normalized``.
+
+        An exact word prefix wins; a cue that is one ASR typo away is accepted
+        as long as the rest of the sentence (the name) is still there, so
+        "احفض الشخص ده اسمه كريم" is not mistaken for a correction.
+        """
+        for phrase, command in self._argument_prefixes:
+            if normalized == phrase or normalized.startswith(phrase + " "):
+                return phrase, command
+        tokens = normalized.split()
+        for phrase, command in self._argument_prefixes:
+            cue = phrase.split()
+            if len(tokens) <= len(cue):
+                continue
+            score = fuzz.ratio(" ".join(tokens[: len(cue)]), phrase) / 100.0
+            if score >= self.cfg.argument_prefix_min_score:
+                return phrase, command
+        return None
 
     def explain(self, text: str) -> list[tuple[str, float]]:
         """All command scores, highest first (used by the CLI and tests)."""
@@ -309,6 +356,23 @@ class IntentMatcher:
                     "reply": exact.reply,
                     "score": 1.0,
                     "match": "exact",
+                },
+                1.0,
+            )
+
+        argument = self._argument_match(normalized)
+        if argument is not None:
+            phrase, command = argument
+            return ok(
+                {
+                    "intent": command.id,
+                    "text": raw,
+                    "normalized": normalized,
+                    "feature": command.feature,
+                    "reply": command.reply,
+                    "score": 1.0,
+                    "match": "prefix",
+                    "argument": normalized[len(phrase) :].strip(),
                 },
                 1.0,
             )

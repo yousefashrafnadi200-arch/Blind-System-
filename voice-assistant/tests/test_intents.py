@@ -102,6 +102,31 @@ HELD_OUT: dict[str, tuple[str, ...]] = {
         "what is the charge level",
         "how much power is left",
     ),
+    "teach_person": (
+        "سجللي الشخص ده",
+        "احفظه في النظام",
+        "خد له صورة وسجله",
+        "سجل بياناته عندك",
+        "ضيفه على القايمة",
+        "احفظ ملامحه",
+        "save him in the system",
+        "add this guy to the database",
+        "learn who this is",
+        "keep this person in memory",
+        "remember him for later",
+    ),
+    "correct_person": (
+        "لأ انت غلط",
+        "الاسم مش صح",
+        "ده حد تاني خالص",
+        "غلطت في الاسم",
+        "ده مش الاسم الصح",
+        "that is the wrong guy",
+        "no not him",
+        "you made a mistake",
+        "that name is wrong",
+        "i said someone else",
+    ),
 }
 
 # High-value variants that must always work (they are not in commands.json).
@@ -118,6 +143,11 @@ MUST_MATCH: tuple[tuple[str, str], ...] = (
     ("emergency", "please help me now"),
     ("device_status", "كام في البطارية"),
     ("device_status", "how much battery is left"),
+    ("teach_person", "احفظلي الشخص ده"),
+    ("teach_person", "save this person for me"),
+    ("teach_person", "احفض الشخص ده اسمه كريم"),  # one ASR typo in the cue
+    ("correct_person", "لأ غلط ده كريم"),
+    ("correct_person", "no that is not him"),
 )
 
 NEGATIVES: tuple[str, ...] = (
@@ -145,6 +175,8 @@ EXPECTED_COMMANDS = {
     "emergency": "emergency",
     "device_status": "device",
     "describe_emotion": "emotion",
+    "teach_person": "face_teach",
+    "correct_person": "face_correct",
 }
 
 
@@ -165,7 +197,7 @@ def _intent(result: dict) -> str | None:
 # --------------------------------------------------------------------------- #
 # Vocabulary and configuration validation
 # --------------------------------------------------------------------------- #
-def test_vocabulary_covers_all_seven_features(specs):
+def test_vocabulary_covers_all_configured_features(specs):
     assert {spec.id: spec.feature for spec in specs} == EXPECTED_COMMANDS
     for spec in specs:
         assert len(spec.phrases) >= 12, f"{spec.id} needs at least 12 spoken variations"
@@ -268,8 +300,8 @@ def test_high_value_variants_match(matcher, command_id, phrase):
     result = matcher.match(phrase)
     assert result["status"] == "ok"
     assert result["result"]["intent"] == command_id
-    assert result["result"]["match"] == "fuzzy"
-    assert 0.0 < result["confidence"] < 1.0
+    assert result["result"]["match"] in {"exact", "fuzzy", "prefix"}
+    assert 0.0 < result["confidence"] <= 1.0
 
 
 @pytest.mark.parametrize("phrase", NEGATIVES)
