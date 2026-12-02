@@ -446,6 +446,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--loop", action="store_true", help="run continuously")
     parser.add_argument("--language", default=None, help="ar | en (default: auto-detect)")
     parser.add_argument("--wake-backend", default=None, help="openwakeword | porcupine")
+    parser.add_argument("--wake-threshold", type=float, default=None,
+                        help="override wake score threshold (default 0.99; see voice.demo --calibrate)")
     parser.add_argument("--wake-keywords", action="append", default=[],
                         help="built-in Porcupine keyword, repeatable")
     parser.add_argument("--wake-keyword-path", action="append", default=[],
@@ -459,10 +461,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     cfg = CONFIG
-    if args.wake_backend or args.wake_keywords or args.wake_keyword_path:
+    if args.wake_backend or args.wake_threshold is not None or args.wake_keywords or args.wake_keyword_path:
         from dataclasses import replace
 
         changes: dict[str, Any] = {}
+        if args.wake_threshold is not None:
+            changes["threshold"] = args.wake_threshold
         if args.wake_backend:
             changes["backend"] = args.wake_backend
         if args.wake_keywords:

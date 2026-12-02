@@ -130,6 +130,11 @@ class WakeWordConfig:
     # English speech. Measured separation: positives >= 0.999, held-out
     # negatives <= 0.99 with this threshold (benchmarks/wake_custom.json).
     threshold: float = 0.99
+    # A single 80 ms frame can spike above 0.99 on room noise. Live detection
+    # therefore requires N consecutive frames above the threshold (~240 ms),
+    # which is well inside the ~0.5 s phrase. File benchmarks still use a
+    # single frame, so the published FRR/FAR numbers stay comparable.
+    wake_sustain_frames: int = 3
     frame_ms: int = 80  # openWakeWord expects 80 ms chunks (1280 samples)
     cooldown_s: float = 1.0  # ignore re-triggers right after a detection
     download_root: Path = MODELS_DIR / "wake"

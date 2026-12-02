@@ -22,6 +22,7 @@ import os
 import re
 import sys
 import time
+from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -65,10 +66,12 @@ class WakeWordDetector:
             raise WakeWordError("no wake-word model_path configured")
         self.model_key = self.model_path.stem
         self.threshold = float(self.cfg.threshold if threshold is None else threshold)
+        self.sustain = max(1, int(getattr(self.cfg, "wake_sustain_frames", 1)))
         self._model: Any = None
         self._buffer = np.zeros(0, dtype=np.float32)
         self._last_detection = -1e9
         self._last_score = 0.0
+        self._recent: deque[float] = deque(maxlen=self.sustain)
 
     # -- lifecycle --------------------------------------------------------- #
     def load(self) -> "WakeWordDetector":
@@ -109,6 +112,7 @@ class WakeWordDetector:
         self._buffer = np.zeros(0, dtype=np.float32)
         self._last_detection = -1e9
         self._last_score = 0.0
+        self._recent.clear()
         if self._model is not None:
             try:
                 self._model.reset()
@@ -156,12 +160,21 @@ class WakeWordDetector:
         return latest
 
     def detect(self, frame: np.ndarray, now: float | None = None) -> bool:
-        """True when this frame crosses the threshold outside the cooldown."""
+        """True after ``sustain`` consecutive frames cross the threshold.
+
+        A single spike is not a phrase: room noise produced scores of 0.998 on
+        this laptop. Requiring ~240 ms of consecutive high scores keeps the
+        measured file-based FRR/FAR unchanged while removing those false wakes.
+        """
         score = self.score(frame)
         now = time.monotonic() if now is None else now
-        if score >= self.threshold and now - self._last_detection >= self.cfg.cooldown_s:
-            self._last_detection = now
-            return True
+        self._recent.append(score)
+        if len(self._recent) < self.sustain:
+            return False
+        if all(value >= self.threshold for value in self._recent):
+            if now - self._last_detection >= self.cfg.cooldown_s:
+                self._last_detection = now
+                return True
         return False
 
     def process_file(self, path: str | Path, threshold: float | None = None) -> FeatureResult:
@@ -187,10 +200,20 @@ class WakeWordDetector:
             if detected_at is None and score >= limit:
                 detected_at = (start + frame.size) / float(SAMPLE_RATE)
 
+        sustained_at: float | None = None
+        for index in range(self.sustain - 1, len(scores)):
+            window = scores[index - self.sustain + 1 : index + 1]
+            if all(value >= limit for value in window):
+                sustained_at = (index + 1) * FRAME_SAMPLES / float(SAMPLE_RATE)
+                break
+
         elapsed = time.perf_counter() - started
         audio_s = audio.size / float(SAMPLE_RATE)
         payload = {
             "detected": detected_at is not None,
+            "sustained_detected": sustained_at is not None,
+            "sustained_at_s": round(sustained_at, 3) if sustained_at is not None else None,
+            "sustain_frames": self.sustain,
             "score": round(max(scores) if scores else 0.0, 4),
             "threshold": round(limit, 3),
             "model": self.model_key,

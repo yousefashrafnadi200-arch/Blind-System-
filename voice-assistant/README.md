@@ -46,13 +46,14 @@ contract lives at `voice-assistant/common/contract.py`; the team can import that
 | `voice/wake.py` | Wake word: custom "Hey Vision" ONNX model + Porcupine fallback, FRR/FAR benchmark |
 | `voice/train_wake.py` | Local training of the custom wake model (TTS data + ONNX export) |
 | `voice/pipeline.py` | End-to-end composition: wake → record → STT → intent → TTS, playback gate |
+| `voice/demo.py` | Wake calibration + `--all` demo that runs every feature in one command |
 | `voice/intents.py` | Fuzzy intent matcher (9 commands, 467 phrases; name-taking commands accept a spoken argument) |
 | `voice/features.py` | Adapters to Youssef's face-recognition / emotion modules + teach/correct |
 | `voice/enrollment.py` | Extract a person's name from "remember this person, his name is Karim" |
 | `voice/orchestration.py` | Priority queue, model manager, timeout/fallback (Week 4) |
 | `voice/commands.json` | Command vocabulary, replies and feature mapping |
 | `voice/tts.py` | TTS engines (`onecore`, `edge`, `piper`, phone stub), cache, CLI |
-| `tests/` | 745 tests; tests needing downloaded models are skipped |
+| `tests/` | 752 tests; tests needing downloaded models are skipped |
 
 Every feature returns the same contract:
 
@@ -241,6 +242,16 @@ English speech (speaker detection, not phrase detection — FAR 0.31). Adding 10
 saying ordinary sentences fixed both. The remaining caveat: the model is tuned for **one speaker**
 and one phrase; a second speaker would need more data. Nothing here is a Pi measurement.
 
+**Live false wakes from single-frame spikes.** On this laptop, `--wake-check` occasionally saw
+room noise score **0.998** for one 80 ms frame even though no phrase was spoken. That woke the
+pipeline, produced an empty/uncertain recording, and the retry loop asked the user to repeat —
+which made a real "Hey Vision" easy to miss while the reply was playing. Live detection now
+requires **3 consecutive frames** (`wake_sustain_frames=3`, ~240 ms) above the threshold; the
+phrase lasts ~0.5 s, so real detections are unaffected. The file-based FRR/FAR numbers above are
+unchanged because they still use the single-frame metric (`sustained_detected` is reported
+separately). For a different speaker/mic run `python -m voice.demo --calibrate 3` and use the
+suggested `--wake-threshold` with `--mic`.
+
 ### 3.6 End-to-end pipeline (no playback, 4 recorded clips)
 
 Command: `python -m voice.pipeline --file <clip>.wav --no-speak`. The language is **not** given
@@ -354,6 +365,29 @@ Threshold data behind the relabel rule (19 embeddings): same person cosine **0.4
 The database update is incremental (append rows + rebuild the matrix + rewrite the cache), so
 teaching does not re-embed every existing photo.
 
+### 3.10 One-command demo (`voice/demo.py`)
+
+```powershell
+# 1. Diagnose the wake word: prints the live score every second and only counts
+#    a wake after 3 consecutive high frames (Ctrl+C to stop).
+python -m voice.demo --wake-check
+
+# 2. Calibrate a different speaker/mic: record 3 real phrases, score the 10
+#    same-speaker negatives, and print a safe --wake-threshold to use.
+python -m voice.demo --calibrate 3
+python -m voice.pipeline --mic --features face,emotion --wake-threshold <suggested> --seconds 15 --no-speak
+
+# 3. Show every feature in one run, on saved images, with a throw-away Faces/:
+#    unknown face -> known face -> emotion -> teach -> identify -> correct ->
+#    identify -> missing name -> cancel -> negative -> pending stub.
+python -m voice.demo --all
+```
+
+`--all` copies only `Faces/Moaz` into `%TEMP%\voice_demo\Faces`, so Youssef's real
+`Faces/` is never modified. Observed output: unknown face `0.1585` → `uncertain`;
+Moaz `1.0`; emotion `Contempt / مستخف`; teach `كريم` verified; correct to `يوسف`
+`relabeled=true`; both later identifications `1.0`. No camera is needed.
+
 ---
 
 ## 4. Recorder bug fixed on 28 Nov 2026
@@ -378,9 +412,10 @@ prompt; adding the domain prompt brought it to **0.021**. Arabic stayed at **0.6
 - **No Raspberry Pi 5 measurements yet.** Laptop RTF is not a Pi claim; the Pi numbers must be
   measured before the report claims real-time behaviour.
 - **The "Hey Vision" wake model is tuned for one speaker.** FRR 0/12 and FAR 0/23 on Moaz's
-  recordings, but a second speaker would need new recordings. It is an English phrase — there is
-  still no Arabic "يا مساعد" model. Porcupine remains an optional fallback, but its Console
-  currently requires company/trial info.
+  recordings, but a second speaker would need new recordings (`voice.demo --calibrate 3` only
+  changes the threshold; it does not retrain the model). It is an English phrase — there is still
+  no Arabic "يا مساعد" model. Porcupine remains an optional fallback, but its Console currently
+  requires company/trial info.
 - **Face/emotion adapters were only tested on still images from the repo** (19 embeddings), not on
   live camera frames or on blind users. The emotion module returns a label, not a probability.
   YOLO/OCR handlers are still stubs.
@@ -453,6 +488,9 @@ details or a trial, so it is *not* required for this project and is not the defa
 .\venv\Scripts\python.exe -m voice.pipeline --file tests/audio_samples/en_around_01.wav --no-speak
 .\venv\Scripts\python.exe -m voice.pipeline --text "read the page" --no-speak
 .\venv\Scripts\python.exe -m voice.pipeline --text "who is in front of me" --features face,emotion --no-speak
+.\venv\Scripts\python.exe -m voice.demo --wake-check
+.\venv\Scripts\python.exe -m voice.demo --calibrate 3
+.\venv\Scripts\python.exe -m voice.demo --all
 # Enrollment without a camera: use image files and a throw-away Faces/ folder
 .\venv\Scripts\python.exe -m voice.features identify --image "path\to\face.jpg" --face-module "..\face-recognition" --faces-dir "$env:TEMP\demo\Faces" --cache "$env:TEMP\demo\cache.npz"
 .\venv\Scripts\python.exe -m voice.features enroll --image "path\to\face.jpg" --name "كريم" --face-module "..\face-recognition" --faces-dir "$env:TEMP\demo\Faces" --cache "$env:TEMP\demo\cache.npz"

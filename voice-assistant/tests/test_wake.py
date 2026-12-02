@@ -72,7 +72,14 @@ class FakeDetector:
 
 
 def _cfg(**overrides) -> WakeWordConfig:
-    values = {"model_path": Path("fake.onnx"), "threshold": 0.5, "cooldown_s": 1.0}
+    # Single-frame decision for the older threshold/cooldown tests; the
+    # temporal filter is covered separately below.
+    values = {
+        "model_path": Path("fake.onnx"),
+        "threshold": 0.5,
+        "cooldown_s": 1.0,
+        "wake_sustain_frames": 1,
+    }
     values.update(overrides)
     return WakeWordConfig(**values)
 
@@ -151,6 +158,28 @@ def test_detect_uses_monotonic_time_by_default():
     frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
     assert detector.detect(frame) is True
     assert detector.detect(frame) is True
+
+
+def test_detect_ignores_a_single_false_wake_spike():
+    detector = _detector(
+        [0.999, 0.1, 0.2, 0.9, 0.95, 0.97],
+        threshold=0.9,
+        cooldown_s=0.0,
+        wake_sustain_frames=3,
+    )
+    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    assert [detector.detect(frame) for _ in range(3)] == [False, False, False]
+    assert [detector.detect(frame) for _ in range(3)] == [False, False, True]
+
+
+def test_process_file_reports_sustained_detection(tmp_path):
+    detector = _detector([0.999, 0.1, 0.2, 0.9, 0.95, 0.97], threshold=0.9,
+                         wake_sustain_frames=3)
+    result = detector.process_file(_wav(tmp_path, _tone(0.6)))
+    payload = result["result"]
+    assert payload["detected"] is True  # legacy single-frame benchmark metric
+    assert payload["sustained_detected"] is True
+    assert payload["sustain_frames"] == 3
 
 
 # --------------------------------------------------------------------------- #
