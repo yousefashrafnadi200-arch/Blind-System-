@@ -53,7 +53,7 @@ contract lives at `voice-assistant/common/contract.py`; the team can import that
 | `voice/orchestration.py` | Priority queue, model manager, timeout/fallback (Week 4) |
 | `voice/commands.json` | Command vocabulary, replies and feature mapping |
 | `voice/tts.py` | TTS engines (`onecore`, `edge`, `piper`, phone stub), cache, CLI |
-| `tests/` | 752 tests; tests needing downloaded models are skipped |
+| `tests/` | 756 tests; tests needing downloaded models are skipped |
 
 Every feature returns the same contract:
 
@@ -249,8 +249,16 @@ which made a real "Hey Vision" easy to miss while the reply was playing. Live de
 requires **3 consecutive frames** (`wake_sustain_frames=3`, ~240 ms) above the threshold; the
 phrase lasts ~0.5 s, so real detections are unaffected. The file-based FRR/FAR numbers above are
 unchanged because they still use the single-frame metric (`sustained_detected` is reported
-separately). For a different speaker/mic run `python -m voice.demo --calibrate 3` and use the
-suggested `--wake-threshold` with `--mic`.
+separately).
+
+Sustained frames alone were still not enough here: random room noise produced **2 confirmed
+wakes in 12 s** with scores 0.996–0.9999. A second stage now confirms every candidate with STT:
+the detector keeps the last 2 s of audio, and the pipeline accepts the wake only if transcribing
+that audio (forced `en`) contains `hey vision`. A false candidate is discarded without waking,
+recording, or speaking — which removes the "it keeps asking me to repeat" loop. The verifier runs
+only after the score threshold and cooldown already passed, so normal listening costs nothing.
+For a different speaker/mic run `python -m voice.demo --calibrate 3` and use the suggested
+`--wake-threshold` with `--mic`.
 
 ### 3.6 End-to-end pipeline (no playback, 4 recorded clips)
 
@@ -381,12 +389,28 @@ python -m voice.pipeline --mic --features face,emotion --wake-threshold <suggest
 #    unknown face -> known face -> emotion -> teach -> identify -> correct ->
 #    identify -> missing name -> cancel -> negative -> pending stub.
 python -m voice.demo --all
+
+# 4. THE FULL LIVE DEMO: real mic + wake + STT + real camera, one command per
+#    wake word. Only Yousef is seeded, so your face is "new" and the suggested
+#    teach -> identify -> correct -> identify sequence works on YOU safely.
+python -m voice.demo --live
+python -m voice.demo --live --commands 0 --no-speak     # until Ctrl+C, silent
+python -m voice.demo --live --wake-threshold 0.95       # if --calibrate suggested it
 ```
 
 `--all` copies only `Faces/Moaz` into `%TEMP%\voice_demo\Faces`, so Youssef's real
 `Faces/` is never modified. Observed output: unknown face `0.1585` → `uncertain`;
 Moaz `1.0`; emotion `Contempt / مستخف`; teach `كريم` verified; correct to `يوسف`
 `relabeled=true`; both later identifications `1.0`. No camera is needed.
+
+`--live` is the same pipeline with the real microphone and camera: it preloads the models,
+waits for a **verified** "Hey Vision", records the command, transcribes it, matches the intent,
+runs the camera adapter under a 20 s timeout, speaks the reply, and prints every stage
+(`heard`, `intent`, `feature`, `statuses`, `confidence_parts`, `recording`, `action`). It seeds only
+`Faces/Yousef` into the scratch folder, so a live teach of your own face cannot conflict with an
+existing identity and never writes to Youssef's data. Verified on this laptop with a TTS command
+fed through STT + the real camera: "how do I look" → `describe_emotion` → `Surprise/مندهش`, then
+live-camera teach → `كريم` and correction → `معاذ`, both `verified=true`.
 
 ---
 
@@ -413,7 +437,9 @@ prompt; adding the domain prompt brought it to **0.021**. Arabic stayed at **0.6
   measured before the report claims real-time behaviour.
 - **The "Hey Vision" wake model is tuned for one speaker.** FRR 0/12 and FAR 0/23 on Moaz's
   recordings, but a second speaker would need new recordings (`voice.demo --calibrate 3` only
-  changes the threshold; it does not retrain the model). It is an English phrase — there is still
+  changes the threshold; it does not retrain the model). Live detections are checked with STT so
+  noise spikes are discarded, but a different speaker still needs new recordings. It is an English
+  phrase — there is still
   no Arabic "يا مساعد" model. Porcupine remains an optional fallback, but its Console currently
   requires company/trial info.
 - **Face/emotion adapters were only tested on still images from the repo** (19 embeddings), not on

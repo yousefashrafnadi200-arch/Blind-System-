@@ -60,12 +60,27 @@ def suggest_threshold(positives: Sequence[float], negatives: Sequence[float]) ->
 # --------------------------------------------------------------------------- #
 # Wake diagnosis
 # --------------------------------------------------------------------------- #
+def _phrase_verifier() -> Any:
+    """Build the same STT confirmation the live pipeline uses."""
+    from .intents import normalize
+    from .stt import WhisperSTT
+
+    stt = WhisperSTT()
+
+    def verify(audio: Any) -> bool:
+        result = stt.transcribe(audio, CONFIG.audio.sample_rate, "en")
+        payload = result["result"] if isinstance(result["result"], dict) else {}
+        return "heyvision" in normalize(str(payload.get("text") or "")).replace(" ", "")
+
+    return verify
+
+
 def wake_check(threshold: float, seconds: float | None) -> int:
     """Print rolling wake scores while the user says the phrase."""
     from .audio import MicSource
     from .wake import WakeWordDetector
 
-    detector = WakeWordDetector(threshold=threshold).load()
+    detector = WakeWordDetector(threshold=threshold, verifier=_phrase_verifier()).load()
     source = MicSource(CONFIG.audio)
     frames = source.frames()
     started = time.monotonic()
@@ -233,17 +248,18 @@ def _summarise(result: FeatureResult) -> dict[str, Any]:
     return summary
 
 
-def run_all(language: str | None, face_module: Path | None, emotion_module: Path | None,
-            faces_source: Path | None) -> int:
-    """Run every feature once, in one process, on throw-away copies of the data."""
-    from .features import EmotionFeature, FaceEnrollmentFeature, FaceFeature
-
+def _prepare_scratch(faces_source: Path | None, face_module: Path | None,
+                     emotion_module: Path | None, people: Sequence[str]) -> tuple[VoiceConfig, Path, Path]:
+    """Copy a few identity folders to a temp dir so nothing writes to real data."""
     src = Path(faces_source or CONFIG.features.faces_dir)
     tmp = Path(os.environ.get("TEMP") or os.environ.get("TMP") or ".") / "voice_demo"
     if tmp.exists():
         shutil.rmtree(tmp)
     (tmp / "Faces").mkdir(parents=True)
-    shutil.copytree(src / "Moaz", tmp / "Faces" / "Moaz")
+    for person in people:
+        folder = src / person
+        if folder.is_dir():
+            shutil.copytree(folder, tmp / "Faces" / person)
     _say(f"scratch folder: {tmp}  (Youssef's Faces/ is never modified)")
 
     overrides: dict[str, Any] = {"faces_dir": tmp / "Faces", "face_cache": tmp / "cache.npz"}
@@ -251,10 +267,16 @@ def run_all(language: str | None, face_module: Path | None, emotion_module: Path
         overrides["face_module"] = face_module
     if emotion_module is not None:
         overrides["emotion_module"] = emotion_module
-    cfg: VoiceConfig = CONFIG.with_overrides(
-        features=replace(CONFIG.features, **overrides),
-        pipeline=replace(CONFIG.pipeline, speak_replies=False),
-    )
+    return CONFIG.with_overrides(features=replace(CONFIG.features, **overrides)), tmp, src
+
+
+def run_all(language: str | None, face_module: Path | None, emotion_module: Path | None,
+            faces_source: Path | None) -> int:
+    """Run every feature once, in one process, on throw-away copies of the data."""
+    from .features import EmotionFeature, FaceEnrollmentFeature, FaceFeature
+
+    cfg, tmp, src = _prepare_scratch(faces_source, face_module, emotion_module, ("Moaz",))
+    cfg = cfg.with_overrides(pipeline=replace(cfg.pipeline, speak_replies=False))
 
     moaz_image = _read_image(_first_image(src / "Moaz"))
     yousef_image = _read_image(_first_image(src / "Yousef"))
@@ -326,6 +348,78 @@ def run_all(language: str | None, face_module: Path | None, emotion_module: Path
 
 
 # --------------------------------------------------------------------------- #
+# Live demo: real mic + wake word + STT + camera
+# --------------------------------------------------------------------------- #
+def _live_summary(result: FeatureResult) -> dict[str, Any]:
+    payload = result["result"] if isinstance(result["result"], dict) else {}
+    summary = _summarise(result)
+    for key in ("stage", "text", "statuses", "attempts", "recording", "confidence_parts", "candidates"):
+        if key in payload:
+            summary[key] = payload[key]
+    stt = payload.get("stt")
+    if isinstance(stt, dict):
+        summary["heard"] = stt.get("text")
+        summary["stt_s"] = stt.get("latency_s")
+    return summary
+
+
+def run_live(wake_threshold: float, wake_timeout: float, feature_timeout: float,
+             commands: int, speak: bool, language: str | None,
+             face_module: Path | None, emotion_module: Path | None,
+             faces_source: Path | None) -> int:
+    """Wake → record → STT → intent → real camera feature → TTS, printed per stage."""
+    from .features import build_handler
+    from .orchestration import Orchestrator
+
+    # Yousef is the only seeded identity, so Moaz is a *new* person in this
+    # scratch DB: the teach -> identify -> correct -> identify sequence works
+    # on the user's own face without touching Youssef's real Faces/.
+    cfg, tmp, _ = _prepare_scratch(faces_source, face_module, emotion_module, ("Yousef",))
+    cfg = cfg.with_overrides(
+        wake=replace(cfg.wake, threshold=wake_threshold),
+        pipeline=replace(cfg.pipeline, speak_replies=speak, language=language),
+    )
+    handler = build_handler(("face", "face_teach", "face_correct", "emotion"), cfg)
+    pipeline = BlindAidPipeline(
+        cfg=cfg,
+        handler=handler,
+        orchestrator=Orchestrator(timeout_s=feature_timeout),
+    )
+    pipeline.preload()
+    _say("LIVE demo ready. Suggested commands, one per wake word:")
+    for text in (
+        "who is in front of me",      # Moaz is new in the scratch DB -> not sure
+        "how do I look",              # real camera -> emotion label
+        "احفظ الشخص ده اسمه كريم",    # teach your face as a new person
+        "who is this",                # -> كريم
+        "لأ،ده معاذ",                 # correct the name
+        "who is this",                # -> معاذ
+        "الغاء",                      # control intent
+    ):
+        _say(f"    {text}")
+    _say(f"threshold={wake_threshold}, sustain={cfg.wake.wake_sustain_frames} frames, "
+         f"feature timeout={feature_timeout}s, replies spoken={speak}")
+    _say("Ctrl+C to stop.\n")
+
+    done = 0
+    try:
+        while commands <= 0 or done < commands:
+            done += 1
+            _say(f"--- command {done} ---")
+            result = pipeline.run_once(timeout_s=wake_timeout)
+            payload = result["result"] if isinstance(result["result"], dict) else {}
+            _say(json.dumps(_live_summary(result), ensure_ascii=False, indent=2))
+            if payload.get("stage") == "wake" and result["status"] == "error":
+                _say("Wake timed out. Check --wake-check / --calibrate, or raise --wake-timeout.")
+    except KeyboardInterrupt:
+        _say("\nstopped")
+    finally:
+        pipeline.close()
+    _say(f"\nscratch data: {tmp}")
+    return 0
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> int:
@@ -337,10 +431,19 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--wake-check", action="store_true", help="print live wake scores for 12 s")
     mode.add_argument("--calibrate", type=int, metavar="N", help="record N real wake phrases")
     mode.add_argument("--all", action="store_true", help="run every feature once on saved images")
+    mode.add_argument("--live", action="store_true",
+                      help="real mic + wake word + STT + camera, one command per wake")
     parser.add_argument("--seconds", type=float, default=2.0, help="seconds per calibration clip")
     parser.add_argument("--wake-threshold", type=float, default=0.99,
-                        help="threshold used by --wake-check (default 0.99)")
-    parser.add_argument("--language", default=None, help="ar | en for --all (default: auto)")
+                        help="threshold used by --wake-check and --live (default 0.99)")
+    parser.add_argument("--wake-timeout", type=float, default=20.0,
+                        help="seconds to wait for the wake word in --live")
+    parser.add_argument("--feature-timeout", type=float, default=20.0,
+                        help="max seconds a camera feature may take in --live")
+    parser.add_argument("--commands", type=int, default=6,
+                        help="number of live commands (0 = until Ctrl+C)")
+    parser.add_argument("--no-speak", action="store_true", help="do not play replies in --live")
+    parser.add_argument("--language", default=None, help="ar | en for --all / --live (default: auto)")
     parser.add_argument("--face-module", type=Path, default=None)
     parser.add_argument("--emotion-module", type=Path, default=None)
     parser.add_argument("--faces-source", type=Path, default=None,
@@ -351,6 +454,18 @@ def main(argv: list[str] | None = None) -> int:
         return wake_check(args.wake_threshold, 12.0)
     if args.calibrate:
         return calibrate(max(1, args.calibrate), args.seconds)
+    if args.live:
+        return run_live(
+            wake_threshold=args.wake_threshold,
+            wake_timeout=args.wake_timeout,
+            feature_timeout=args.feature_timeout,
+            commands=args.commands,
+            speak=not args.no_speak,
+            language=args.language,
+            face_module=args.face_module,
+            emotion_module=args.emotion_module,
+            faces_source=args.faces_source,
+        )
     return run_all(args.language, args.face_module, args.emotion_module, args.faces_source)
 
 

@@ -168,7 +168,15 @@ def extract_name(text: str) -> str | None:
     raw_tokens = [token for token in (text or "").split() if token]
     if not raw_tokens:
         return None
-    normalized = [normalize(token) for token in raw_tokens]
+    # A raw token can normalize to several words ("لأ،ده" -> "لا ده",
+    # "what's" -> "what is"). Keep the mapping so a marker that ends inside a
+    # raw token still hands the *next* raw token to the name parser.
+    normalized: list[str] = []
+    owner: list[int] = []
+    for index, token in enumerate(raw_tokens):
+        pieces = normalize(token).split()
+        normalized.extend(pieces)
+        owner.extend([index] * len(pieces))
 
     start: int | None = None
     for index in range(len(normalized)):
@@ -176,10 +184,13 @@ def extract_name(text: str) -> str | None:
             end = index + len(marker)
             if tuple(normalized[index:end]) == marker:
                 start = end
-    if start is None or start >= len(raw_tokens):
+    if start is None or start == 0:
+        return None
+    start_raw = owner[start - 1] + 1
+    if start_raw >= len(raw_tokens):
         return None
 
-    words = [_clean_token(token) for token in raw_tokens[start:]]
+    words = [_clean_token(token) for token in raw_tokens[start_raw:]]
     words = [word for word in words if word]
 
     # Drop leading relationship words, then trailing "please".

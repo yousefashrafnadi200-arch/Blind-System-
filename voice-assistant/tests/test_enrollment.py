@@ -17,6 +17,7 @@ from voice.enrollment import extract_name, folder_name
         ("اسمه كريم", "كريم"),
         ("باسم كريم", "كريم"),
         ("لأ ده كريم", "كريم"),
+        ("لأ،ده معاذ", "معاذ"),  # comma attached to the marker
         ("لا ده كريم", "كريم"),
         ("ده صاحبي كريم", "كريم"),
         ("remember this person his name is Karim", "Karim"),

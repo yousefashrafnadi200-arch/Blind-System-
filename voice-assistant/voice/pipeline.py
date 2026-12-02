@@ -30,7 +30,7 @@ from common.contract import FeatureResult, error, ok, uncertain
 
 from .audio import AudioError, MicSource, Utterance, record_utterance
 from .config import CONFIG, PipelineConfig, VoiceConfig
-from .intents import IntentMatcher
+from .intents import IntentMatcher, normalize
 from .orchestration import Command, CommandQueue, Orchestrator, call_with_timeout
 from .stt import WhisperSTT
 from .tts import create_tts, detect_language
@@ -62,8 +62,11 @@ class BlindAidPipeline:
     ) -> None:
         self.cfg = cfg or CONFIG
         self.pcfg: PipelineConfig = self.cfg.pipeline
-        self.wake = wake if wake is not None else create_detector(cfg=self.cfg.wake)
         self.stt = stt if stt is not None else WhisperSTT(cfg=self.cfg.stt)
+        self.wake = (
+            wake if wake is not None
+            else create_detector(cfg=self.cfg.wake, verifier=self._wake_verifier)
+        )
         self.intents = intents if intents is not None else IntentMatcher(cfg=self.cfg.intents)
         self.tts: Any = tts if tts is not None else create_tts(self.cfg.tts.backend, self.cfg.tts)
         self.handler = handler or stub_handler
@@ -74,6 +77,18 @@ class BlindAidPipeline:
             orchestrator.models.register("stt", lambda: self._ready(self.stt))
             orchestrator.models.register("wake", lambda: self._ready(self.wake))
             orchestrator.models.register("tts", lambda: self.tts)
+
+    def _wake_verifier(self, audio: np.ndarray) -> bool:
+        """Second-stage check: the last 2 s must actually say the wake phrase.
+
+        Room noise can saturate the keyword model above 0.999, so the score
+        alone is not a safe decision. This runs only when the score already
+        crossed the threshold and the cooldown has elapsed.
+        """
+        result = self.stt.transcribe(audio, self.cfg.audio.sample_rate, "en")
+        payload = result["result"] if isinstance(result["result"], dict) else {}
+        text = normalize(str(payload.get("text") or "")).replace(" ", "")
+        return "heyvision" in text
 
     @staticmethod
     def _ready(component: Any) -> Any:

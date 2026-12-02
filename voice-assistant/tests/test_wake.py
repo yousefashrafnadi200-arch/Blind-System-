@@ -172,6 +172,25 @@ def test_detect_ignores_a_single_false_wake_spike():
     assert [detector.detect(frame) for _ in range(3)] == [False, False, True]
 
 
+def test_verifier_rejects_a_false_wake_and_clears_recent():
+    detector = _detector([0.9, 0.9, 0.9, 0.9, 0.9, 0.9], threshold=0.5,
+                         cooldown_s=0.0, wake_sustain_frames=3)
+    calls: list[np.ndarray] = []
+    detector.verifier = lambda audio: (calls.append(audio), False)[1]
+    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    assert [detector.detect(frame, now=float(i)) for i in range(3)] == [False, False, False]
+    assert len(calls) == 1  # checked once, then the high-score window was cleared
+    assert len(detector._recent) == 0
+
+
+def test_verifier_accepts_the_real_phrase():
+    detector = _detector([0.9, 0.9, 0.9], threshold=0.5,
+                         cooldown_s=0.0, wake_sustain_frames=3)
+    detector.verifier = lambda audio: True
+    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    assert [detector.detect(frame, now=float(i)) for i in range(3)] == [False, False, True]
+
+
 def test_process_file_reports_sustained_detection(tmp_path):
     detector = _detector([0.999, 0.1, 0.2, 0.9, 0.95, 0.97], threshold=0.9,
                          wake_sustain_frames=3)

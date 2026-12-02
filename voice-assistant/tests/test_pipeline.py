@@ -429,6 +429,17 @@ def test_close_is_safe_twice():
 # --------------------------------------------------------------------------- #
 # Real feature adapters plugged into the pipeline
 # --------------------------------------------------------------------------- #
+def test_wake_verifier_confirms_the_spoken_phrase_with_stt():
+    stt = FakeSTT([
+        ok({"text": "hey vision", "language": "en"}),
+        ok({"text": "the weather is nice", "language": "en"}),
+    ])
+    pipeline = _pipeline(stt=stt)
+    assert pipeline._wake_verifier(np.zeros(100, dtype=np.float32)) is True
+    assert pipeline._wake_verifier(np.zeros(100, dtype=np.float32)) is False
+    assert stt.calls[0][1:] == (16_000, "en")
+
+
 def test_uncertain_feature_result_downgrades_the_pipeline():
     def handler(feature, payload):
         return uncertain(

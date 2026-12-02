@@ -26,7 +26,7 @@ from collections import deque
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
 import numpy as np
 
@@ -59,6 +59,7 @@ class WakeWordDetector:
         cfg: WakeWordConfig | None = None,
         model_path: str | Path | None = None,
         threshold: float | None = None,
+        verifier: Callable[[np.ndarray], bool] | None = None,
     ) -> None:
         self.cfg = cfg or CONFIG.wake
         self.model_path = Path(model_path) if model_path else self.cfg.model_path
@@ -72,6 +73,13 @@ class WakeWordDetector:
         self._last_detection = -1e9
         self._last_score = 0.0
         self._recent: deque[float] = deque(maxlen=self.sustain)
+        # Last ~2 s of raw audio, used to confirm a detection with STT. Room
+        # noise can saturate the keyword score at 0.999; a transcript check is
+        # the only reliable way to tell it from the real phrase.
+        self.verifier = verifier
+        self._raw: deque[np.ndarray] = deque()
+        self._raw_samples = 0
+        self._raw_limit = SAMPLE_RATE * 2
 
     # -- lifecycle --------------------------------------------------------- #
     def load(self) -> "WakeWordDetector":
@@ -113,6 +121,8 @@ class WakeWordDetector:
         self._last_detection = -1e9
         self._last_score = 0.0
         self._recent.clear()
+        self._raw.clear()
+        self._raw_samples = 0
         if self._model is not None:
             try:
                 self._model.reset()
@@ -150,6 +160,12 @@ class WakeWordDetector:
         else:
             samples = raw.astype(np.float32)
         self._buffer = np.concatenate([self._buffer, samples.reshape(-1)])
+        raw = samples.reshape(-1).astype(np.float32, copy=False)
+        self._raw.append(raw)
+        self._raw_samples += raw.size
+        while self._raw_samples > self._raw_limit and len(self._raw) > 1:
+            dropped = self._raw.popleft()
+            self._raw_samples -= dropped.size
         latest = self._last_score
         while self._buffer.size >= FRAME_SAMPLES:
             window = self._buffer[:FRAME_SAMPLES]
@@ -158,6 +174,12 @@ class WakeWordDetector:
             latest = float(prediction.get(self.model_key, 0.0))
             self._last_score = latest
         return latest
+
+    def _recent_audio(self) -> np.ndarray:
+        """The last ~2 s of microphone audio for the optional STT verifier."""
+        if not self._raw:
+            return np.zeros(0, dtype=np.float32)
+        return np.concatenate(list(self._raw))[-self._raw_limit :]
 
     def detect(self, frame: np.ndarray, now: float | None = None) -> bool:
         """True after ``sustain`` consecutive frames cross the threshold.
@@ -173,6 +195,15 @@ class WakeWordDetector:
             return False
         if all(value >= self.threshold for value in self._recent):
             if now - self._last_detection >= self.cfg.cooldown_s:
+                if self.verifier is not None:
+                    try:
+                        confirmed = bool(self.verifier(self._recent_audio()))
+                    except Exception:  # noqa: BLE001 - never crash the audio loop
+                        confirmed = False
+                    if not confirmed:
+                        self._recent.clear()
+                        self._last_detection = now
+                        return False
                 self._last_detection = now
                 return True
         return False
@@ -351,12 +382,13 @@ def create_detector(
     backend: str | None = None,
     cfg: WakeWordConfig | None = None,
     threshold: float | None = None,
+    verifier: Callable[[np.ndarray], bool] | None = None,
 ) -> WakeWordDetector | PorcupineDetector:
     """Build the configured backend (openWakeWord by default)."""
     cfg = cfg or CONFIG.wake
     name = (backend or cfg.backend).strip().lower()
     if name == "openwakeword":
-        return WakeWordDetector(cfg, threshold=threshold)
+        return WakeWordDetector(cfg, threshold=threshold, verifier=verifier)
     if name == "porcupine":
         return PorcupineDetector(cfg, threshold=threshold)
     raise WakeWordError(f"unknown wake-word backend {backend!r} (use openwakeword | porcupine)")
