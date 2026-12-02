@@ -395,6 +395,17 @@ class BlindAidPipeline:
                     "error",
                 )
             self.wake.reset()
+            # Immediate spoken confirmation so the blind user knows the assistant
+            # heard the wake word ("yes I'm here" / "على السمع"). Played before
+            # recording so the user can start speaking right away.
+            if speak is not False:
+                lang = self.pcfg.language or "en"
+                response = (
+                    self.cfg.wake.wake_response_ar
+                    if lang.startswith("ar")
+                    else self.cfg.wake.wake_response_en
+                )
+                self._speak(response, lang)
 
             result: FeatureResult | None = None
             for attempt in range(self.pcfg.max_retries + 1):

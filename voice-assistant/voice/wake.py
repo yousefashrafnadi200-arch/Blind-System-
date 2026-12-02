@@ -68,6 +68,9 @@ class WakeWordDetector:
         self.model_key = self.model_path.stem
         self.threshold = float(self.cfg.threshold if threshold is None else threshold)
         self.sustain = max(1, int(getattr(self.cfg, "wake_sustain_frames", 1)))
+        # Energy gate: skip the wake model entirely when RMS is below this floor,
+        # so quiet room noise never produces a false positive.
+        self.min_rms = float(getattr(self.cfg, "wake_min_rms", 0.015))
         self._model: Any = None
         self._buffer = np.zeros(0, dtype=np.float32)
         self._last_detection = -1e9
@@ -187,9 +190,20 @@ class WakeWordDetector:
         A single spike is not a phrase: room noise produced scores of 0.998 on
         this laptop. Requiring ~240 ms of consecutive high scores keeps the
         measured file-based FRR/FAR unchanged while removing those false wakes.
+
+        The energy gate skips the model entirely when RMS is below
+        ``wake_min_rms``, so silence / fan hum cannot wake the assistant.
         """
-        score = self.score(frame)
         now = time.monotonic() if now is None else now
+        # Energy gate: if the frame is too quiet, clear the recent window and
+        # do not even run the wake model.
+        rms = float(np.sqrt(np.mean(np.square(frame.astype(np.float64)))))
+        if rms < self.min_rms:
+            self._recent.clear()
+            self._last_score = 0.0
+            return False
+
+        score = self.score(frame)
         self._recent.append(score)
         if len(self._recent) < self.sustain:
             return False

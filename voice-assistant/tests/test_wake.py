@@ -79,6 +79,7 @@ def _cfg(**overrides) -> WakeWordConfig:
         "threshold": 0.5,
         "cooldown_s": 1.0,
         "wake_sustain_frames": 1,
+        "wake_min_rms": 0.0,
     }
     values.update(overrides)
     return WakeWordConfig(**values)

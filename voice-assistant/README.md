@@ -439,9 +439,32 @@ prompt; adding the domain prompt brought it to **0.021**. Arabic stayed at **0.6
   recordings, but a second speaker would need new recordings (`voice.demo --calibrate 3` only
   changes the threshold; it does not retrain the model). Live detections are checked with STT so
   noise spikes are discarded, but a different speaker still needs new recordings. It is an English
-  phrase — there is still
-  no Arabic "يا مساعد" model. Porcupine remains an optional fallback, but its Console currently
-  requires company/trial info.
+  phrase — there is still no Arabic "يا مساعد" model. Porcupine remains an optional fallback, but
+  its Console currently requires company/trial info.
+
+**No software can fully eliminate false wakes from loud background noise.** The detector now uses
+three layered defences so noise rarely reaches the user:
+
+1. **Energy gate (`wake_min_rms`)** — the wake model is not even run unless the mic RMS is above
+   the floor (default 0.015). Silence, fan hum and quiet room noise are ignored before scoring.
+2. **Sustain frames (`wake_sustain_frames`)** — N consecutive frames above threshold are required
+   (~240 ms), so a single noise spike cannot wake the assistant.
+3. **STT verifier** — after the score and cooldown pass, the last ~2 s of audio are transcribed
+   (forced English) and the wake is accepted only if the transcript contains "hey vision". A false
+   candidate is discarded without recording, speaking, or waking the pipeline.
+
+**Immediate voice confirmation.** After a verified wake, the assistant answers instantly with
+"على السمع، أمرك؟" / "Yes, I'm here. What can I do for you?" before recording the command, so the
+blind user knows they were heard. This can be disabled with `--no-speak`.
+
+Tune for a noisy room:
+```powershell
+# Measure your mic's noise floor first, then raise wake_min_rms above it:
+python -m voice.pipeline --mic --features face,emotion --wake-min-rms 0.03 --no-speak
+# Then calibrate your voice and use the suggested threshold:
+python -m voice.demo --calibrate 3
+python -m voice.pipeline --mic --features face,emotion --wake-threshold <suggested> --seconds 15 --no-speak
+```
 - **Face/emotion adapters were only tested on still images from the repo** (19 embeddings), not on
   live camera frames or on blind users. The emotion module returns a label, not a probability.
   YOLO/OCR handlers are still stubs.

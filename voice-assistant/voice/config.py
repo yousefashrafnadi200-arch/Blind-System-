@@ -135,8 +135,17 @@ class WakeWordConfig:
     # which is well inside the ~0.5 s phrase. File benchmarks still use a
     # single frame, so the published FRR/FAR numbers stay comparable.
     wake_sustain_frames: int = 3
+    # Energy gate: only run the wake model when RMS is above this floor. This
+    # stops room noise / fan hum from ever triggering the model. Measured in
+    # float32 [-1, 1]; 0.015 is a starting point for a quiet room, raise it if
+    # the assistant keeps waking on background noise.
+    wake_min_rms: float = 0.015
     frame_ms: int = 80  # openWakeWord expects 80 ms chunks (1280 samples)
     cooldown_s: float = 1.0  # ignore re-triggers right after a detection
+    # Immediate spoken confirmation played right after a verified wake word,
+    # so the blind user knows the assistant heard them ("yes I'm here").
+    wake_response_ar: str = "على السمع، أمرك؟"
+    wake_response_en: str = "Yes, I'm here. What can I do for you?"
     download_root: Path = MODELS_DIR / "wake"
     # Generated benchmark material (noise clips, TTS positives) lives in the
     # cache, not in tests/, so the repo stays small and reproducible.
