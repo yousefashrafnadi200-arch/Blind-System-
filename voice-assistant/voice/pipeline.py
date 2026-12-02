@@ -59,6 +59,7 @@ class BlindAidPipeline:
         tts: Any = None,
         handler: ActionHandler | None = None,
         orchestrator: Orchestrator | None = None,
+        wake_debug: bool = False,
     ) -> None:
         self.cfg = cfg or CONFIG
         self.pcfg: PipelineConfig = self.cfg.pipeline
@@ -73,6 +74,7 @@ class BlindAidPipeline:
         self.orchestrator = orchestrator
         self._queue = orchestrator.queue if orchestrator is not None else CommandQueue()
         self._tts_playing = False
+        self._wake_debug = wake_debug
         if orchestrator is not None:
             orchestrator.models.register("stt", lambda: self._ready(self.stt))
             orchestrator.models.register("wake", lambda: self._ready(self.wake))
@@ -360,10 +362,11 @@ class BlindAidPipeline:
         result_payload["statuses"] = {"stt": stt_result["status"], **result_payload.get("statuses", {})}
         return self._wrap(result_payload, result["confidence"], result["status"])
 
-    def wait_for_wake(self, source: MicSource, frames: Any, timeout_s: float | None = None) -> bool:
+    def wait_for_wake(self, source: MicSource, frames: Any, timeout_s: float | None = None, debug: bool = False) -> bool:
         """Block until the wake word fires (or a timeout); ignores playback."""
         started = time.monotonic()
         print(f"listening for {self.cfg.wake.phrase!r} ...")
+        last_report = started
         while True:
             if timeout_s is not None and time.monotonic() - started >= timeout_s:
                 return False
@@ -376,6 +379,16 @@ class BlindAidPipeline:
                 return False
             if self.wake.detect(frame):
                 return True
+            if debug and time.monotonic() - last_report >= 1.0:
+                rms = float(np.sqrt(np.mean(np.square(frame.astype(np.float64)))))
+                print(
+                    f"  {time.monotonic() - started:5.1f}s  "
+                    f"score={self.wake._last_score:.4f}  "
+                    f"rms={rms:.4f}  "
+                    f"threshold={self.cfg.wake.threshold}  "
+                    f"min_rms={self.cfg.wake.wake_min_rms}"
+                )
+                last_report = time.monotonic()
 
     def run_once(
         self,
@@ -387,7 +400,7 @@ class BlindAidPipeline:
         source = MicSource(self.cfg.audio)
         frames = source.frames()
         try:
-            if not self.wait_for_wake(source, frames, timeout):
+            if not self.wait_for_wake(source, frames, timeout, debug=self._wake_debug):
                 return self._wrap(
                     {"stage": "wake", "error": "wake word not detected (timeout)",
                      "reply": None},
@@ -474,6 +487,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wake-backend", default=None, help="openwakeword | porcupine")
     parser.add_argument("--wake-threshold", type=float, default=None,
                         help="override wake score threshold (default 0.99; see voice.demo --calibrate)")
+    parser.add_argument("--wake-min-rms", type=float, default=None,
+                        help="wake energy floor (default 0.015; raise if noise wakes you, lower if nothing wakes)")
+    parser.add_argument("--wake-debug", action="store_true",
+                        help="print live wake scores while waiting (diagnose missed wakes)")
     parser.add_argument("--wake-keywords", action="append", default=[],
                         help="built-in Porcupine keyword, repeatable")
     parser.add_argument("--wake-keyword-path", action="append", default=[],
@@ -493,6 +510,8 @@ def main(argv: list[str] | None = None) -> int:
         changes: dict[str, Any] = {}
         if args.wake_threshold is not None:
             changes["threshold"] = args.wake_threshold
+        if args.wake_min_rms is not None:
+            changes["min_rms"] = args.wake_min_rms
         if args.wake_backend:
             changes["backend"] = args.wake_backend
         if args.wake_keywords:
@@ -525,7 +544,10 @@ def main(argv: list[str] | None = None) -> int:
             handler = build_handler(
                 tuple(f.strip() for f in args.features.split(",") if f.strip()), cfg
             )
-        pipeline = BlindAidPipeline(cfg=cfg, handler=handler, orchestrator=orchestrator)
+        pipeline = BlindAidPipeline(
+            cfg=cfg, handler=handler, orchestrator=orchestrator,
+            wake_debug=args.wake_debug,
+        )
     except Exception as exc:  # noqa: BLE001 - CLI boundary
         print(f"error: cannot create pipeline: {exc}")
         return 2
