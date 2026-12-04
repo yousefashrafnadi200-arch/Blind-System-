@@ -1,0 +1,5 @@
+# Voice module — generated data
+voice/cache/
+voice/models/
+.pytest_cache/
+*.pyc

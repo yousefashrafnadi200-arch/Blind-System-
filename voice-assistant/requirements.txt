@@ -1,0 +1,38 @@
+# Voice pipeline (Week 2-3) - Python 3.10, CPU only, Windows laptop now / Pi 5 later.
+# Install:  venv\Scripts\python.exe -m pip install -r requirements.txt
+#
+# NOTE: numpy is already 2.2.6 in this venv for the YOLO work. Do not pin/downgrade
+# it here: install with the ranges below and run 'pip check' afterwards.
+
+numpy>=2.0,<3
+sounddevice>=0.4.6        # mic capture (PortAudio, Windows + Linux ARM wheels)
+soundfile>=0.12           # WAV read/write (libsndfile)
+
+# --- Speech recognition (step 4) ---
+faster-whisper>=1.1,<2    # Whisper on CPU via ctranslate2, int8
+onnxruntime>=1.19         # Silero VAD used inside faster-whisper + openWakeWord
+
+# --- Wake word (step 5) ---
+openwakeword>=0.6         # ONNX keyword models, CPU; downloads mel/embedding front-end
+pvporcupine>=3.0           # optional fallback: custom .ppn keyword + PICOVOICE_ACCESS_KEY
+onnx>=1.17                 # export the locally trained hey_vision classifier (train_wake.py)
+
+# --- Intent matching (step 3) ---
+rapidfuzz>=3.9            # fast fuzzy string matching, pure wheel
+
+# --- Text to speech (step 2) ---
+piper-tts>=1.4            # offline ONNX voices; manylinux aarch64 wheel for the Pi
+edge-tts>=6.1             # online neural voices (best Egyptian Arabic, needs internet)
+winrt-Windows.Media.SpeechSynthesis>=2.3.0 ; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=2.3.0 ; sys_platform == "win32"
+winrt-Windows.Foundation>=2.3.0 ; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=2.3.0 ; sys_platform == "win32"
+
+# --- Feature adapters (other modules in the Blind-System repo) ---
+opencv-python>=4.9         # one camera frame for face/emotion features
+insightface>=0.7           # Youssef's FaceDetector + emotion face alignment
+
+# --- Benchmarks / tests ---
+jiwer>=3.0                # WER
+psutil>=5.9               # RSS memory
+pytest>=8.0

@@ -1,0 +1,48 @@
+{
+  "generated_at": "2026-11-29T23:36:00",
+  "model": "C:\\Users\\Home\\Desktop\\Moaz\\blind AI\\voice\\models\\wake\\hey_vision.onnx",
+  "threshold": 0.99,
+  "groups": {
+    "all_positive": {
+      "clips": 324,
+      "detected": 324,
+      "missed": 0,
+      "false_accepts": null,
+      "frr": 0.0,
+      "far": null
+    },
+    "real_positive": {
+      "clips": 10,
+      "detected": 10,
+      "missed": 0,
+      "false_accepts": null,
+      "frr": 0.0,
+      "far": null
+    },
+    "heldout_real_positive": {
+      "clips": 2,
+      "detected": 2,
+      "missed": 0,
+      "false_accepts": null,
+      "frr": 0.0,
+      "far": null
+    },
+    "training_negative": {
+      "clips": 991,
+      "detected": 82,
+      "missed": null,
+      "false_accepts": 82,
+      "frr": null,
+      "far": 0.0827
+    },
+    "heldout_negative": {
+      "clips": 23,
+      "detected": 0,
+      "missed": null,
+      "false_accepts": 0,
+      "frr": null,
+      "far": 0.0
+    }
+  },
+  "caveat": "Synthetic positives are TTS. Real FRR is only meaningful when real_positive.clips > 0. Nothing here is a Raspberry Pi measurement."
+}

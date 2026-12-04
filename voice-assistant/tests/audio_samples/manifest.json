@@ -1,0 +1,58 @@
+{
+  "ar_around_01": {
+    "duration_s": 3.27,
+    "endpointing": "silero",
+    "file": "ar_around_01.wav",
+    "language": "ar",
+    "path": "C:\\Users\\Home\\Desktop\\Moaz\\blind AI\\tests\\audio_samples\\ar_around_01.wav",
+    "peak_rms": 0.4164,
+    "recorded_at": "2026-11-27T20:10:39+00:00",
+    "sample_rate": 16000,
+    "speech_detected": true,
+    "text": "قولي إيه الحاجات اللي حواليا دلوقتي.",
+    "vad_min_silence_ms": 1000,
+    "vad_threshold": 0.5
+  },
+  "ar_read_01": {
+    "duration_s": 4.2,
+    "endpointing": "silero",
+    "file": "ar_read_01.wav",
+    "language": "ar",
+    "path": "C:\\Users\\Home\\Desktop\\Moaz\\blind AI\\tests\\audio_samples\\ar_read_01.wav",
+    "peak_rms": 0.331,
+    "recorded_at": "2026-11-27T20:10:34+00:00",
+    "sample_rate": 16000,
+    "speech_detected": true,
+    "text": "اقرا الورقة دي من فضلك، عايز أعرف المكتوب فيها.",
+    "vad_min_silence_ms": 1000,
+    "vad_threshold": 0.5
+  },
+  "en_around_01": {
+    "duration_s": 4.83,
+    "endpointing": "silero",
+    "file": "en_around_01.wav",
+    "language": "en",
+    "path": "C:\\Users\\Home\\Desktop\\Moaz\\blind AI\\tests\\audio_samples\\en_around_01.wav",
+    "peak_rms": 0.4337,
+    "recorded_at": "2026-11-27T20:10:55+00:00",
+    "sample_rate": 16000,
+    "speech_detected": true,
+    "text": "Tell me what objects are around me right now.",
+    "vad_min_silence_ms": 1000,
+    "vad_threshold": 0.5
+  },
+  "en_read_01": {
+    "duration_s": 5.13,
+    "endpointing": "silero",
+    "file": "en_read_01.wav",
+    "language": "en",
+    "path": "C:\\Users\\Home\\Desktop\\Moaz\\blind AI\\tests\\audio_samples\\en_read_01.wav",
+    "peak_rms": 0.5128,
+    "recorded_at": "2026-11-27T20:10:48+00:00",
+    "sample_rate": 16000,
+    "speech_detected": true,
+    "text": "Please read this page for me, I want to know what is written on it.",
+    "vad_min_silence_ms": 1000,
+    "vad_threshold": 0.5
+  }
+}
