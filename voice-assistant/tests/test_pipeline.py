@@ -6,12 +6,14 @@ needed. The pipeline class accepts them as constructor arguments.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from common.contract import STATUSES, error, ok, uncertain
 from voice.audio import Utterance
-from voice.config import PipelineConfig, VoiceConfig
+from voice.config import CONFIG, PipelineConfig, VoiceConfig
 from voice.pipeline import NOT_SURE, BlindAidPipeline, stub_handler
 
 SR = 16_000
@@ -516,3 +518,30 @@ def test_error_feature_result_becomes_a_pipeline_error():
     result = pipeline.process_text("who is this", language="en")
     assert result["status"] == "error"
     assert "camera" in result["result"]["error"]
+
+
+# --------------------------------------------------------------------------- #
+# CLI wake overrides
+# --------------------------------------------------------------------------- #
+def _apply_wake_overrides(wake_min_rms=None, wake_threshold=None):
+    """Mirror voice.pipeline.main()'s wake-override block."""
+    changes = {}
+    if wake_threshold is not None:
+        changes["threshold"] = wake_threshold
+    if wake_min_rms is not None:
+        changes["wake_min_rms"] = wake_min_rms
+    return CONFIG.with_overrides(wake=replace(CONFIG.wake, **changes))
+
+
+def test_wake_min_rms_override_applies_to_wake_min_rms_field_alone():
+    # --wake-min-rms alone must change the wake_min_rms field (the old bug set
+    # a nonexistent "min_rms" and raised TypeError when combined with other flags).
+    cfg = _apply_wake_overrides(wake_min_rms=0.005)
+    assert cfg.wake.wake_min_rms == 0.005
+    assert not hasattr(cfg.wake, "min_rms")
+
+
+def test_wake_min_rms_override_combined_with_wake_threshold():
+    cfg = _apply_wake_overrides(wake_min_rms=0.005, wake_threshold=0.95)
+    assert cfg.wake.wake_min_rms == 0.005
+    assert cfg.wake.threshold == 0.95

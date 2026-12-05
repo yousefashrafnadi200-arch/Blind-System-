@@ -48,11 +48,29 @@ class WakeWordError(RuntimeError):
 # openWakeWord
 # --------------------------------------------------------------------------- #
 class WakeWordDetector:
-    """Streaming openWakeWord detector with a threshold and a cooldown.
+    """Streaming openWakeWord detector: continuous feed, adaptive pre-gate.
 
-    ``score`` accepts any frame length and buffers to 80 ms windows; ``detect``
-    adds the threshold + cooldown decision used by the microphone loop.
+    Audio contract (what openWakeWord expects): 16 kHz mono, int16 PCM,
+    1280-sample (80 ms) chunks. ``detect`` accepts frames of any length (the
+    mic loop sends 480 samples) and buffers them into 80 ms hops.
+
+    Decision rule, evaluated once per 80 ms hop:
+      1. EVERY hop is fed to the model. Nothing is skipped, so the model's
+         mel/embedding history is always contiguous real audio.
+      2. A hop "fires" when the score is >= threshold for ``sustain``
+         consecutive hops (real 80 ms hops, not mic callbacks).
+      3. Pre-gate: some hop in the last ~1 s must have been louder than
+         max(abs floor, noise_floor * gate_ratio). The noise floor is tracked
+         adaptively (fast down, slow up, frozen while speech-like), so it
+         follows the room and the mic gain instead of a fixed number.
+         The gate only vetoes a trigger. It never starves the model.
+      4. Optional STT verifier runs in a worker thread so the audio loop keeps
+         reading the mic. A rejected trigger only holds off ``reject_holdoff_s``,
+         not the full cooldown, so a real phrase right after is not lost.
+      5. ``cooldown_s`` applies only after a confirmed wake.
     """
+
+    GATE_WINDOW_HOPS = 12  # ~1 s of hop-level RMS kept for the pre-gate
 
     def __init__(
         self,
@@ -67,22 +85,27 @@ class WakeWordDetector:
             raise WakeWordError("no wake-word model_path configured")
         self.model_key = self.model_path.stem
         self.threshold = float(self.cfg.threshold if threshold is None else threshold)
-        self.sustain = max(1, int(getattr(self.cfg, "wake_sustain_frames", 1)))
-        # Energy gate: skip the wake model entirely when RMS is below this floor,
-        # so quiet room noise never produces a false positive.
-        self.min_rms = float(getattr(self.cfg, "wake_min_rms", 0.015))
+        self.sustain = max(1, int(getattr(self.cfg, "wake_sustain_frames", 2)))
+        # Absolute floor only protects against digital silence / dead mics.
+        # Old config value 0.015 is far too high for a laptop mic, so cap it.
+        self.min_rms = min(float(getattr(self.cfg, "wake_min_rms", 0.003)), 0.003)
+        self.gate_ratio = float(getattr(self.cfg, "wake_gate_ratio", 2.0))  # ~6 dB over noise
+        self.reject_holdoff_s = float(getattr(self.cfg, "wake_reject_holdoff_s", 0.3))
         self._model: Any = None
         self._buffer = np.zeros(0, dtype=np.float32)
         self._last_detection = -1e9
+        self._holdoff_until = -1e9
         self._last_score = 0.0
+        self._last_rms = 0.0
+        self._noise_floor: float | None = None
         self._recent: deque[float] = deque(maxlen=self.sustain)
-        # Last ~2 s of raw audio, used to confirm a detection with STT. Room
-        # noise can saturate the keyword score at 0.999; a transcript check is
-        # the only reliable way to tell it from the real phrase.
+        self._hop_rms: deque[float] = deque(maxlen=self.GATE_WINDOW_HOPS)
         self.verifier = verifier
         self._raw: deque[np.ndarray] = deque()
         self._raw_samples = 0
         self._raw_limit = SAMPLE_RATE * 2
+        self._executor: Any = None
+        self._pending: Any = None
 
     # -- lifecycle --------------------------------------------------------- #
     def load(self) -> "WakeWordDetector":
@@ -93,7 +116,7 @@ class WakeWordDetector:
             raise WakeWordError(
                 f"wake-word model not found: {self.model_path}. "
                 "Download it with openwakeword.utils.download_models(...) or "
-                "train a custom 'يا مساعد' model."
+                "train a custom 'Hey Vision' model."
             )
         for label, path in (
             ("melspectrogram", self.cfg.melspec_model),
@@ -119,13 +142,16 @@ class WakeWordDetector:
         return self
 
     def reset(self) -> None:
-        """Clear the audio buffer and the model's recurrent state."""
+        """Clear audio buffers and the model state. The noise floor is kept."""
         self._buffer = np.zeros(0, dtype=np.float32)
         self._last_detection = -1e9
+        self._holdoff_until = -1e9
         self._last_score = 0.0
         self._recent.clear()
+        self._hop_rms.clear()
         self._raw.clear()
         self._raw_samples = 0
+        self._pending = None
         if self._model is not None:
             try:
                 self._model.reset()
@@ -135,6 +161,9 @@ class WakeWordDetector:
     def close(self) -> None:
         """Drop the model (the next score reloads it)."""
         self._model = None
+        if self._executor is not None:
+            self._executor.shutdown(wait=False)
+            self._executor = None
         self.reset()
 
     def __enter__(self) -> "WakeWordDetector":
@@ -147,36 +176,67 @@ class WakeWordDetector:
     # -- inference --------------------------------------------------------- #
     @staticmethod
     def _to_pcm(frame: np.ndarray) -> np.ndarray:
-        """Convert float32 [-1, 1] or int16 audio to 16-bit PCM."""
+        """Convert float32 [-1, 1] or int16 audio to int16 PCM (what openWakeWord wants)."""
         raw = np.asarray(frame)
         if raw.dtype == np.int16:
             return raw.reshape(-1)
         samples = np.nan_to_num(raw.astype(np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         return (np.clip(samples, -1.0, 1.0) * 32767.0).astype(np.int16).reshape(-1)
 
-    def score(self, frame: np.ndarray) -> float:
-        """Append audio and return the newest score in [0, 1]."""
+    def _feed(self, frame: np.ndarray) -> list[tuple[float, float]]:
+        """Buffer audio, run the model on every full 80 ms hop.
+
+        Returns one ``(score, rms)`` pair per hop processed. Never skips audio.
+        """
         model = self.load()._model
         raw = np.asarray(frame)
         if raw.dtype == np.int16:
             samples = raw.astype(np.float32) / 32768.0
         else:
             samples = raw.astype(np.float32)
-        self._buffer = np.concatenate([self._buffer, samples.reshape(-1)])
-        raw = samples.reshape(-1).astype(np.float32, copy=False)
-        self._raw.append(raw)
-        self._raw_samples += raw.size
+        samples = samples.reshape(-1)
+        self._buffer = np.concatenate([self._buffer, samples])
+        self._raw.append(samples)
+        self._raw_samples += samples.size
         while self._raw_samples > self._raw_limit and len(self._raw) > 1:
-            dropped = self._raw.popleft()
-            self._raw_samples -= dropped.size
-        latest = self._last_score
+            self._raw_samples -= self._raw.popleft().size
+        hops: list[tuple[float, float]] = []
         while self._buffer.size >= FRAME_SAMPLES:
             window = self._buffer[:FRAME_SAMPLES]
             self._buffer = self._buffer[FRAME_SAMPLES:]
             prediction = model.predict(self._to_pcm(window))
-            latest = float(prediction.get(self.model_key, 0.0))
-            self._last_score = latest
-        return latest
+            score = float(prediction.get(self.model_key, 0.0))
+            rms = float(np.sqrt(np.mean(np.square(window.astype(np.float64)))))
+            self._last_score, self._last_rms = score, rms
+            hops.append((score, rms))
+        return hops
+
+    def score(self, frame: np.ndarray) -> float:
+        """Append audio and return the newest raw model score in [0, 1]."""
+        self._feed(frame)
+        return self._last_score
+
+    def _update_floor(self, rms: float) -> None:
+        """Adaptive noise floor: fast down, slow up, frozen on speech-like hops."""
+        floor = self._noise_floor
+        if floor is None:
+            self._noise_floor = max(rms, 1e-5)
+            return
+        if rms < floor:
+            floor = 0.8 * floor + 0.2 * rms  # drop quickly to the quiet level
+        elif rms < floor * self.gate_ratio:
+            floor = 0.995 * floor + 0.005 * rms  # follow slow noise changes
+        else:
+            floor *= 1.0005  # speech-like: only a tiny creep so we can recover
+        self._noise_floor = max(floor, 1e-5)
+
+    @property
+    def noise_floor(self) -> float:
+        return float(self._noise_floor or 0.0)
+
+    @property
+    def gate_level(self) -> float:
+        return max(self.min_rms, self.noise_floor * self.gate_ratio)
 
     def _recent_audio(self) -> np.ndarray:
         """The last ~2 s of microphone audio for the optional STT verifier."""
@@ -184,42 +244,51 @@ class WakeWordDetector:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(list(self._raw))[-self._raw_limit :]
 
-    def detect(self, frame: np.ndarray, now: float | None = None) -> bool:
-        """True after ``sustain`` consecutive frames cross the threshold.
-
-        A single spike is not a phrase: room noise produced scores of 0.998 on
-        this laptop. Requiring ~240 ms of consecutive high scores keeps the
-        measured file-based FRR/FAR unchanged while removing those false wakes.
-
-        The energy gate skips the model entirely when RMS is below
-        ``wake_min_rms``, so silence / fan hum cannot wake the assistant.
-        """
-        now = time.monotonic() if now is None else now
-        # Energy gate: if the frame is too quiet, clear the recent window and
-        # do not even run the wake model.
-        rms = float(np.sqrt(np.mean(np.square(frame.astype(np.float64)))))
-        if rms < self.min_rms:
+    def _poll_verifier(self, now: float) -> bool | None:
+        """True/False once the background verification finishes, else None."""
+        if self._pending is None:
+            return None
+        if not self._pending.done():
+            return None
+        future, self._pending = self._pending, None
+        try:
+            confirmed = bool(future.result())
+        except Exception:  # noqa: BLE001 - never crash the audio loop
+            confirmed = False
+        if confirmed:
+            self._last_detection = now
+        else:
+            self._holdoff_until = now + self.reject_holdoff_s
             self._recent.clear()
-            self._last_score = 0.0
-            return False
+        return confirmed
 
-        score = self.score(frame)
-        self._recent.append(score)
-        if len(self._recent) < self.sustain:
-            return False
-        if all(value >= self.threshold for value in self._recent):
-            if now - self._last_detection >= self.cfg.cooldown_s:
-                if self.verifier is not None:
-                    try:
-                        confirmed = bool(self.verifier(self._recent_audio()))
-                    except Exception:  # noqa: BLE001 - never crash the audio loop
-                        confirmed = False
-                    if not confirmed:
-                        self._recent.clear()
-                        self._last_detection = now
-                        return False
+    def detect(self, frame: np.ndarray, now: float | None = None) -> bool:
+        """True when a wake word is confirmed. Call with every mic frame."""
+        now = time.monotonic() if now is None else now
+        verdict = self._poll_verifier(now)
+        if verdict:
+            return True
+        for score, rms in self._feed(frame):
+            self._update_floor(rms)
+            self._hop_rms.append(rms)
+            self._recent.append(score)
+            if len(self._recent) < self.sustain or self._pending is not None:
+                continue
+            if not all(value >= self.threshold for value in self._recent):
+                continue
+            if now - self._last_detection < self.cfg.cooldown_s or now < self._holdoff_until:
+                continue
+            if max(self._hop_rms) < self.gate_level:
+                continue  # score fired but nothing in the last second beat the noise floor
+            if self.verifier is None:
                 self._last_detection = now
                 return True
+            if self._executor is None:
+                from concurrent.futures import ThreadPoolExecutor
+
+                self._executor = ThreadPoolExecutor(max_workers=1)
+            self._pending = self._executor.submit(self.verifier, self._recent_audio().copy())
+            self._recent.clear()
         return False
 
     def process_file(self, path: str | Path, threshold: float | None = None) -> FeatureResult:

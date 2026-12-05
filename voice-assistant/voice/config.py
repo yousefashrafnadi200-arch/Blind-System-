@@ -130,11 +130,13 @@ class WakeWordConfig:
     # English speech. Measured separation: positives >= 0.999, held-out
     # negatives <= 0.99 with this threshold (benchmarks/wake_custom.json).
     threshold: float = 0.99
-    # A single 80 ms frame can spike above 0.99 on room noise. Live detection
-    # therefore requires N consecutive frames above the threshold (~240 ms),
-    # which is well inside the ~0.5 s phrase. File benchmarks still use a
-    # single frame, so the published FRR/FAR numbers stay comparable.
-    wake_sustain_frames: int = 3
+    # A single 80 ms hop can spike above 0.99 on room noise. Live detection
+    # therefore requires N consecutive hops above the threshold. Default 3
+    # (~240 ms) works for the old saturated head; raising to 6 (~480 ms)
+    # filters short noise spikes while still fitting inside a ~600-800 ms
+    # "Hey Vision" utterance. File benchmarks still use a single frame, so the
+    # published FRR/FAR numbers stay comparable.
+    wake_sustain_frames: int = 6
     # Energy gate: only run the wake model when RMS is above this floor. This
     # stops room noise / fan hum from ever triggering the model. Measured in
     # float32 [-1, 1]; 0.015 is a starting point for a quiet room, raise it if

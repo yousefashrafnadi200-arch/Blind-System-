@@ -386,7 +386,8 @@ class BlindAidPipeline:
                     f"score={self.wake._last_score:.4f}  "
                     f"rms={rms:.4f}  "
                     f"threshold={self.cfg.wake.threshold}  "
-                    f"min_rms={self.cfg.wake.wake_min_rms}"
+                    f"floor={getattr(self.wake, 'noise_floor', 0.0):.4f}  "
+                    f"gate={getattr(self.wake, 'gate_level', 0.0):.4f}"
                 )
                 last_report = time.monotonic()
 
@@ -504,14 +505,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     cfg = CONFIG
-    if args.wake_backend or args.wake_threshold is not None or args.wake_keywords or args.wake_keyword_path:
+    if (args.wake_backend or args.wake_threshold is not None or args.wake_min_rms is not None
+            or args.wake_keywords or args.wake_keyword_path):
         from dataclasses import replace
 
         changes: dict[str, Any] = {}
         if args.wake_threshold is not None:
             changes["threshold"] = args.wake_threshold
         if args.wake_min_rms is not None:
-            changes["min_rms"] = args.wake_min_rms
+            changes["wake_min_rms"] = args.wake_min_rms
         if args.wake_backend:
             changes["backend"] = args.wake_backend
         if args.wake_keywords:

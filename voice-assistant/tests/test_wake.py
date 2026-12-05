@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import math
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -86,14 +89,32 @@ def _cfg(**overrides) -> WakeWordConfig:
 
 
 def _detector(scores, **overrides) -> WakeWordDetector:
+    verifier = overrides.pop("verifier", None)
     detector = WakeWordDetector(_cfg(**overrides))
     detector._model = FakeWakeModel(scores)
+    if verifier is not None:
+        detector.verifier = verifier
     return detector
 
 
 def _tone(seconds: float = 1.0, peak: float = 0.1) -> np.ndarray:
     t = np.arange(int(SR * seconds), dtype=np.float32) / SR
     return (peak * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+
+
+def _rms(frame: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.square(frame, dtype=np.float64))))
+
+
+def _one_hop(peak: float = 0.1) -> np.ndarray:
+    """One 80 ms hop (1280 samples) of tone; RMS ~0.07, loud enough to clear a
+    low noise floor's gate."""
+    t = np.arange(FRAME_SAMPLES, dtype=np.float32) / SR
+    return (peak * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+
+
+def _rms(frame: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.square(frame, dtype=np.float64))))
 
 
 def _wav(tmp_path: Path, audio: np.ndarray, name: str = "clip.wav") -> Path:
@@ -143,11 +164,35 @@ def test_reset_clears_buffer_and_model_state():
 
 
 # --------------------------------------------------------------------------- #
-# Threshold and cooldown
+# Threshold, cooldown, gate and verifier
+#
+# Each detect() call below feeds exactly one 80 ms hop (_one_hop), so one
+# model score is consumed per call. The noise floor is set directly (a real
+# room has a quiet floor established by silence, then loud speech clears the
+# gate). A constant tone alone can never pass the gate because the floor
+# adapts up to the tone's level; setting a low floor directly reproduces the
+# speech-over-quiet-room case.
 # --------------------------------------------------------------------------- #
+def _low_floor_detector(scores, **overrides) -> WakeWordDetector:
+    detector = _detector(scores, **overrides)
+    detector._noise_floor = 1e-5  # quiet room floor established by silence
+    return detector
+
+
+def _await_done(detector: WakeWordDetector, timeout: float = 5.0) -> bool:
+    """Wait until the background verifier future has actually completed."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        pending = detector._pending
+        if pending is not None and pending.done():
+            return True
+        time.sleep(0.02)
+    return False
+
+
 def test_detect_crosses_threshold_once_per_cooldown():
-    detector = _detector([0.4, 0.8, 0.9, 0.9], threshold=0.7, cooldown_s=1.0)
-    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    detector = _low_floor_detector([0.4, 0.8, 0.9, 0.9], threshold=0.7, cooldown_s=1.0)
+    frame = _one_hop()
     assert detector.detect(frame, now=0.0) is False
     assert detector.detect(frame, now=0.5) is True
     assert detector.detect(frame, now=1.0) is False  # still inside cooldown
@@ -155,41 +200,196 @@ def test_detect_crosses_threshold_once_per_cooldown():
 
 
 def test_detect_uses_monotonic_time_by_default():
-    detector = _detector([0.9, 0.9], threshold=0.5, cooldown_s=0.0)
-    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    detector = _low_floor_detector([0.9, 0.9], threshold=0.5, cooldown_s=0.0)
+    frame = _one_hop()
     assert detector.detect(frame) is True
     assert detector.detect(frame) is True
 
 
 def test_detect_ignores_a_single_false_wake_spike():
-    detector = _detector(
+    detector = _low_floor_detector(
         [0.999, 0.1, 0.2, 0.9, 0.95, 0.97],
         threshold=0.9,
         cooldown_s=0.0,
         wake_sustain_frames=3,
     )
-    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    frame = _one_hop()
     assert [detector.detect(frame) for _ in range(3)] == [False, False, False]
     assert [detector.detect(frame) for _ in range(3)] == [False, False, True]
 
 
 def test_verifier_rejects_a_false_wake_and_clears_recent():
-    detector = _detector([0.9, 0.9, 0.9, 0.9, 0.9, 0.9], threshold=0.5,
-                         cooldown_s=0.0, wake_sustain_frames=3)
+    result = [False]
+    release = threading.Event()
+    called = threading.Event()
     calls: list[np.ndarray] = []
-    detector.verifier = lambda audio: (calls.append(audio), False)[1]
-    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+
+    def verifier(audio: np.ndarray) -> bool:
+        calls.append(audio)
+        called.set()
+        release.wait()
+        return result[0]
+
+    detector = _low_floor_detector([0.9, 0.9, 0.9, 0.9], threshold=0.5,
+                                   cooldown_s=0.0, wake_sustain_frames=3, verifier=verifier)
+    frame = _one_hop()
+    # Sustain reached on the 3rd call -> verifier submitted, detect returns
+    # False immediately (the mic loop is not blocked).
     assert [detector.detect(frame, now=float(i)) for i in range(3)] == [False, False, False]
-    assert len(calls) == 1  # checked once, then the high-score window was cleared
-    assert len(detector._recent) == 0
+    assert called.wait(5), "verifier was never invoked"          # invoked exactly once (async)
+    assert len(calls) == 1
+    release.set()           # let it finish -> reject
+    assert _await_done(detector), "verifier never returned"
+    # Next detect polls the rejection: holdoff set, recent cleared, then this
+    # frame's score is re-appended.
+    assert detector.detect(frame, now=3.0) is False
+    assert len(detector._recent) == 1
+    detector.close()
 
 
 def test_verifier_accepts_the_real_phrase():
-    detector = _detector([0.9, 0.9, 0.9], threshold=0.5,
-                         cooldown_s=0.0, wake_sustain_frames=3)
-    detector.verifier = lambda audio: True
-    frame = np.zeros(FRAME_SAMPLES, dtype=np.float32)
-    assert [detector.detect(frame, now=float(i)) for i in range(3)] == [False, False, True]
+    release = threading.Event()
+    called = threading.Event()
+
+    def verifier(audio: np.ndarray) -> bool:
+        called.set()
+        release.wait()
+        return True
+
+    detector = _low_floor_detector([0.9, 0.9, 0.9, 0.9], threshold=0.5,
+                                   cooldown_s=0.0, wake_sustain_frames=3, verifier=verifier)
+    frame = _one_hop()
+    assert [detector.detect(frame, now=float(i)) for i in range(3)] == [False, False, False]
+    assert called.wait(5), "verifier was never invoked"          # verifier invoked, then blocks
+    release.set()           # let it confirm
+    assert _await_done(detector), "verifier never returned"      # the verifier has returned True
+    # The call after confirmation returns True (confirmation polled at the
+    # start of detect(), before the next hop is scored).
+    assert detector.detect(frame, now=3.0) is True
+    detector.close()
+
+
+def test_slow_rejecting_verifier_does_not_block_and_trigger_not_lost():
+    """A slow verifier never blocks the mic; after a rejection only the
+    reject_holdoff_s (0.3 s) applies, and a real trigger right after is
+    re-verified rather than swallowed by the 1 s cooldown."""
+    result = [False]
+    release = threading.Event()
+    called = threading.Event()
+    calls: list[np.ndarray] = []
+
+    def verifier(audio: np.ndarray) -> bool:
+        calls.append(audio)
+        called.set()
+        release.wait()
+        return result[0]
+
+    detector = _low_floor_detector([1.0, 1.0, 1.0, 1.0], threshold=0.5, wake_sustain_frames=2,
+                                   cooldown_s=0.0, verifier=verifier)
+    frame = _one_hop()
+    assert detector.detect(frame, now=0.0) is False      # sustain not met yet
+    assert detector.detect(frame, now=1.0) is False      # sustain met -> verifier submitted, non-blocking
+    assert called.wait(5), "first verifier invocation never started"
+    assert len(calls) == 1
+    release.set()                                        # first invocation rejects
+    assert _await_done(detector), "first verifier never returned"
+    release.clear()                                      # Event stays set; clear for the next invocation
+    assert detector.detect(frame, now=2.0) is False      # polled rejection -> holdoff 0.3 s, recent cleared
+    called.clear()                                       # wait for a NEW invocation
+    assert detector.detect(frame, now=3.0) is False      # holdoff (2.3 s) expired -> sustain met -> re-submit
+    assert called.wait(5), "second verifier invocation never started"
+    assert len(calls) == 2                               # re-verified, not lost to a long cooldown
+    result[0] = True
+    release.set()
+    assert _await_done(detector), "second verifier never returned"
+    assert detector.detect(frame, now=4.0) is True       # confirmed -> fires
+    detector.close()
+
+
+# --------------------------------------------------------------------------- #
+# Gate / sustain / model-feeding behaviour with a stub model
+# --------------------------------------------------------------------------- #
+def test_quiet_speech_reaches_model_on_every_hop_and_can_fire():
+    """Quiet speech (RMS 0.008) over a low floor (0.001) reaches the model on
+    every hop and can fire; the gate (max(min_rms, floor*2)) lets it through."""
+    detector = _detector([1.0, 1.0], threshold=0.5, wake_sustain_frames=2,
+                         wake_min_rms=0.001)
+    detector._noise_floor = 0.001  # established by earlier silence
+    t = np.arange(FRAME_SAMPLES, dtype=np.float32) / SR
+    frame = (0.008 * math.sqrt(2) * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    assert _rms(frame) == pytest.approx(0.008, rel=0.02)
+    assert detector.gate_level == pytest.approx(max(0.001, 0.001 * 2.0))
+    assert _rms(frame) >= detector.gate_level  # speech clears the gate
+
+    results = [detector.detect(frame, now=float(i)) for i in range(2)]
+    assert results == [False, True]  # sustain=2: fires on the 2nd hop
+
+    # Every hop reached the model as int16 (1280,).
+    assert len(detector._model.calls) == 2
+    for pcm in detector._model.calls:
+        assert pcm.dtype == np.int16
+        assert pcm.shape == (FRAME_SAMPLES,)
+
+
+def test_stationary_noise_never_fires_even_when_saturated():
+    """Stationary noise (RMS 0.03) with a saturated 0.9995 score never fires:
+    the gate (floor*2 = 0.06) vetoes it. The model is still fed every hop."""
+    detector = _detector([0.9995] * 40, threshold=0.5, wake_sustain_frames=2,
+                         wake_min_rms=0.001)
+    detector._noise_floor = 0.03
+    assert detector.gate_level == pytest.approx(max(0.001, 0.03 * 2.0))
+    noise = np.full(FRAME_SAMPLES, 0.03, dtype=np.float32)  # RMS exactly 0.03
+    assert _rms(noise) < detector.gate_level
+
+    results = [detector.detect(noise, now=float(i)) for i in range(40)]
+    assert all(r is False for r in results)
+    # The gate never starves the model.
+    assert len(detector._model.calls) == 40
+
+
+def test_loud_burst_over_noise_fires():
+    """A loud burst over a noise floor clears the gate and fires. Noise hops
+    carry low scores (no fire), then the loud burst clears the gate (RMS 0.2
+    > floor*2 = 0.06) and fires after sustain."""
+    detector = _detector([0.1] * 3 + [1.0, 1.0], threshold=0.5,
+                         wake_sustain_frames=2, wake_min_rms=0.001)
+    detector._noise_floor = 0.03
+    assert detector.gate_level == pytest.approx(max(0.001, 0.03 * 2.0))
+    noise = np.full(FRAME_SAMPLES, 0.03, dtype=np.float32)   # RMS 0.03, below gate
+    burst = np.full(FRAME_SAMPLES, 0.2, dtype=np.float32)    # RMS 0.2, above gate
+
+    assert [detector.detect(noise, now=float(i)) for i in range(3)] == [False, False, False]
+    assert detector.detect(burst, now=3.0) is False          # first burst hop: sustain not met
+    assert detector.detect(burst, now=4.0) is True           # second burst hop: sustain met, gate clears
+
+
+def test_digital_silence_never_fires():
+    """Digital silence never fires, even with a saturated score. The model is
+    still fed every hop; the gate vetoes the trigger."""
+    detector = _detector([1.0] * 40, threshold=0.5, wake_sustain_frames=2,
+                         wake_min_rms=0.001)
+    silence = np.zeros(FRAME_SAMPLES, dtype=np.float32)
+    results = [detector.detect(silence, now=float(i)) for i in range(40)]
+    assert all(r is False for r in results)
+    assert len(detector._model.calls) == 40
+
+
+def test_model_input_is_int16_1280_and_total_matches_supplied():
+    """Every hop is fed to the model as int16 (1280,). The total samples fed
+    equal the samples supplied rounded down to whole hops; the remainder stays
+    buffered."""
+    detector = _detector([0.5], threshold=0.5, wake_min_rms=0.0)
+    detector._noise_floor = 1e-5
+    total = 5000  # not a multiple of FRAME_SAMPLES: 3 hops (3840) + 1160 remainder
+    frame = np.full(total, 0.02, dtype=np.float32)
+    detector.detect(frame, now=0.0)
+
+    expected_hops = total // FRAME_SAMPLES
+    assert len(detector._model.calls) == expected_hops
+    for pcm in detector._model.calls:
+        assert pcm.dtype == np.int16
+        assert pcm.shape == (FRAME_SAMPLES,)
+    assert detector._buffer.size == total % FRAME_SAMPLES
 
 
 def test_process_file_reports_sustained_detection(tmp_path):
@@ -422,3 +622,55 @@ def test_real_model_ignores_silence(tmp_path):
     result = detector.process_file(_wav(tmp_path, np.zeros(SR * 2, dtype=np.float32)))
     assert result["status"] == "ok"
     assert result["result"]["score"] < 0.5
+
+
+# --------------------------------------------------------------------------- #
+# wake_eval.py end-to-end on a synthetic eval tree
+# --------------------------------------------------------------------------- #
+def test_wake_eval_writes_table_and_csv(tmp_path, monkeypatch):
+    import wake_eval
+
+    eval_dir = tmp_path / "eval"
+    env = eval_dir / "quiet"
+    (env / "positive").mkdir(parents=True)
+    (env / "negative").mkdir(parents=True)
+    t = np.arange(int(SR * 2.0), dtype=np.float32) / SR
+    tone = (0.1 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)
+    sf.write(str(env / "positive" / "hey.wav"), tone, SR)
+    sf.write(str(env / "negative" / "room.wav"), tone, SR)
+
+    class StubModel:
+        def __init__(self) -> None:
+            self.calls: list[np.ndarray] = []
+
+        def predict(self, pcm: np.ndarray) -> dict[str, float]:
+            self.calls.append(np.asarray(pcm))
+            return {"hey_vision": 0.9}
+
+        def reset(self) -> None:
+            pass
+
+    def stub_load(self) -> "WakeWordDetector":
+        self._model = StubModel()
+        self.model_key = "hey_vision"
+        return self
+
+    monkeypatch.setattr(WakeWordDetector, "load", stub_load)
+
+    csv_out = tmp_path / "wake_eval.csv"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["wake_eval.py", "--eval-dir", str(eval_dir), "--model", "fake.onnx",
+         "--thresholds", "0.5,0.99", "--csv", str(csv_out)],
+    )
+    code = wake_eval.main()
+    assert code == 0
+    assert csv_out.exists()
+    lines = csv_out.read_text(encoding="utf-8").strip().splitlines()
+    assert lines[0] == "env,threshold,n_pos,missed,FRR,neg_hours,false_wakes,FAR_per_hour"
+    assert any("quiet" in line and "0.5" in line for line in lines)
+    assert any("quiet" in line and "0.99" in line for line in lines)
+    # Every env/threshold combination produced exactly one row.
+    data_rows = [line for line in lines[1:] if line.strip()]
+    assert len(data_rows) == 2  # 1 env x 2 thresholds
